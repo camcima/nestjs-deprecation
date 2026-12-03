@@ -103,6 +103,60 @@ describe('DeprecationModule', () => {
     );
   });
 
+  describe('forRootAsync rejects options that resolve to undefined', () => {
+    // A missing config key (cfg.get('deprecation')) must fail the boot, not
+    // start an app whose telemetry listener is silently never set.
+    const expected = /options must be an object, got: undefined/;
+
+    it('from a factory', async () => {
+      await expect(
+        Test.createTestingModule({
+          imports: [DeprecationModule.forRootAsync({ useFactory: () => undefined as never })],
+        }).compile(),
+      ).rejects.toThrow(expected);
+    });
+
+    it('from an async factory', async () => {
+      await expect(
+        Test.createTestingModule({
+          imports: [DeprecationModule.forRootAsync({ useFactory: async () => undefined as never })],
+        }).compile(),
+      ).rejects.toThrow(expected);
+    });
+
+    it('from an options-factory class', async () => {
+      class DeprecationConfig implements DeprecationOptionsFactory {
+        createDeprecationOptions(): DeprecationModuleOptions {
+          return undefined as never;
+        }
+      }
+      await expect(
+        Test.createTestingModule({
+          imports: [DeprecationModule.forRootAsync({ useClass: DeprecationConfig })],
+        }).compile(),
+      ).rejects.toThrow(expected);
+    });
+  });
+
+  it('forRootAsync passes injected dependencies to the factory', async () => {
+    const CONFIG = Symbol('config');
+    @Module({ providers: [{ provide: CONFIG, useValue: { enabled: false } }], exports: [CONFIG] })
+    class ConfigModule {}
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        DeprecationModule.forRootAsync({
+          imports: [ConfigModule],
+          inject: [CONFIG],
+          useFactory: (config: DeprecationModuleOptions) => config,
+        }),
+      ],
+    }).compile();
+    expect(moduleRef.get<DeprecationModuleOptions>(DEPRECATION_MODULE_OPTIONS)).toEqual({
+      enabled: false,
+    });
+  });
+
   it('forRootAsync resolves options from a factory', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
