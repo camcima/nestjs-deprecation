@@ -1,0 +1,26 @@
+test/unit/deprecation.metadata.spec.ts
+  s_2c83fe17f1e509::t_94a1a4f78c7c32 106
+  s_2c83fe17f1e509::t_2e89fd18f964fc 205-293,354-437
+  s_2c83fe17f1e509::t_6410bf336dc8cf 438
+src/deprecation.metadata.ts
+  s_2c83fe17f1e509::t_66d09a4e8fa97c 18-24,26,34,37,42-43,45-46,48-51,55-56,61-67,69,71-74,85,99-113,115-116,121-124,128,141-143,163-167,218-219,224-230,236-238,240,246-253,258-261,263,269,274
+  s_2c83fe17f1e509::t_cc1de5a8da5cd4 271
+README.md
+  s_2c83fe17f1e509::t_bf9793ce9ab6df 177,181-183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a10413a51a3a2a766a265cc8f351907a8bcc7df0",
+  "prompts": {},
+  "sessions": {
+    "s_2c83fe17f1e509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7039040d-86cd-4b2b-ab32-8057ace26c73",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
