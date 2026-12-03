@@ -1,0 +1,21 @@
+src/deprecation.module.ts
+  s_2c83fe17f1e509::t_056c50063700ed 37-47
+test/unit/deprecation.module.spec.ts
+  s_2c83fe17f1e509::t_ce5c8375548b42 127-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4ca7be76574ddc09e4392008b38415384173eb0b",
+  "prompts": {},
+  "sessions": {
+    "s_2c83fe17f1e509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7039040d-86cd-4b2b-ab32-8057ace26c73",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
