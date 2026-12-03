@@ -103,7 +103,7 @@ describe('buildDeprecationMetadata', () => {
     ],
     [
       { deprecatedAt: '2026-07-01T00:00:00Z', links: [{ rel: 'alt\\ernate', href: '/v2' }] },
-      /"links\[0\]\.rel" must not contain control characters, non-ASCII characters, double quotes, or backslashes/,
+      /"links\[0\]\.rel" must not contain control characters, non-ASCII characters, double quotes, backslashes/,
     ],
     // Node rejects header values with characters above U+00FF, and Fastify
     // only checks at send time — a 500 the interceptor cannot contain. Latin-1
@@ -202,6 +202,95 @@ describe('buildDeprecationMetadata', () => {
       },
       /only one "deprecation" link relation/,
     ],
+    // Dates: every emitted form (IMF-fixdate, RFC 3339) has a four-digit year.
+    [
+      { deprecatedAt: '2026-07-01T00:00:00Z', sunsetAt: new Date(8640000000000000) },
+      /"sunsetAt" must not be after 9999-12-31/,
+    ],
+    [
+      { deprecatedAt: new Date(Date.UTC(10000, 0, 1)) },
+      /"deprecatedAt" must not be after 9999-12-31/,
+    ],
+    // Schemes: a deprecation/successor target is a web page or endpoint.
+    [
+      { deprecatedAt: '2026-07-01T00:00:00Z', link: 'javascript:alert(1)' },
+      /"link" must be an http\(s\) URL or an absolute path, got scheme: javascript:/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        links: [{ rel: 'alternate', href: 'data:text/html;base64,PHN2Zz4=' }],
+      },
+      /"links\[0\]\.href" must be an http\(s\) URL.*got scheme: data:/,
+    ],
+    [
+      { deprecatedAt: '2026-07-01T00:00:00Z', successor: 'file:///etc/passwd' },
+      /"successor" must be an http\(s\) URL.*got scheme: file:/,
+    ],
+    // Angle brackets would let rel/type smuggle a decoy link-value to clients
+    // that split on commas or regex out <...>; a backtick breaks the Swagger
+    // code span the Link header is rendered in.
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        links: [{ rel: 'x, <https://attacker.example/pwn>; rel=successor-version', href: '/ok' }],
+      },
+      /"links\[0\]\.rel" must not contain.*< > `/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        links: [{ rel: 'alternate', href: '/v2', type: 'text/<html>' }],
+      },
+      /"links\[0\]\.type" must not contain.*< > `/,
+    ],
+    [
+      { deprecatedAt: '2026-07-01T00:00:00Z', links: [{ rel: 'alt`ernate', href: '/v2' }] },
+      /"links\[0\]\.rel" must not contain.*< > `/,
+    ],
+    [
+      { deprecatedAt: '2026-07-01T00:00:00Z', successor: '/v2/`orders`' },
+      /"successor" must not contain.*< > " \\ `/,
+    ],
+    // Relation types compare case-insensitively, and rel is a space-separated list.
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        link: 'https://docs.example.com/d',
+        links: [{ rel: 'Deprecation', href: '/other' }],
+      },
+      /only one "deprecation" link relation.*the "link" option/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        link: 'https://docs.example.com/d',
+        links: [{ rel: ' deprecation', href: '/other' }],
+      },
+      /only one "deprecation" link relation/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        successor: '/v2/orders',
+        links: [{ rel: 'alternate successor-version', href: '/v3/orders' }],
+      },
+      /only one "successor-version" link relation.*the "successor" option/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        links: [
+          { rel: 'successor-version', href: '/a' },
+          { rel: 'SUCCESSOR-VERSION', href: '/b' },
+        ],
+      },
+      /only one "successor-version" link relation.*an earlier "links" entry/,
+    ],
+    [
+      { deprecatedAt: '2026-07-01T00:00:00Z', links: [{ rel: '   ', href: '/v2' }] },
+      /"links\[0\]\.rel" must contain at least one relation type/,
+    ],
   ])('rejects invalid options: %j', (options, message) => {
     expect(() => buildDeprecationMetadata(options as never, WHERE)).toThrow(message);
   });
@@ -260,6 +349,91 @@ describe('buildDeprecationMetadata', () => {
     expect(() => buildDeprecationMetadata({ deprecatedAt: 'nope' }, WHERE)).toThrow(
       /OrdersController\.list/,
     );
+  });
+
+  it('accepts the last representable second of year 9999', () => {
+    const metadata = buildDeprecationMetadata(
+      { deprecatedAt: '2026-07-01', sunsetAt: '9999-12-31T23:59:59Z' },
+      WHERE,
+    );
+    expect(metadata.sunsetHeader).toBe('Fri, 31 Dec 9999 23:59:59 GMT');
+  });
+
+  it('accepts http and https URLs in every link option', () => {
+    const metadata = buildDeprecationMetadata(
+      {
+        deprecatedAt: '2026-07-01',
+        link: 'http://docs.example.com/d',
+        successor: 'https://api.example.com/v2',
+        links: [{ rel: 'alternate', href: 'HTTPS://api.example.com/v3' }],
+      },
+      WHERE,
+    );
+    expect(metadata.linkHeader).toBe(
+      '<http://docs.example.com/d>; rel="deprecation", <https://api.example.com/v2>; rel="successor-version", <HTTPS://api.example.com/v3>; rel="alternate"',
+    );
+  });
+
+  it('normalizes the spacing of a rel list without changing its case', () => {
+    const metadata = buildDeprecationMetadata(
+      { deprecatedAt: '2026-07-01', links: [{ rel: '  alternate   Help ', href: '/v2' }] },
+      WHERE,
+    );
+    expect(metadata.linkHeader).toBe('</v2>; rel="alternate Help"');
+  });
+
+  it('emits the same links[] values it validated, even from an accessor', () => {
+    // A getter that is undefined on its first read used to skip validation
+    // entirely and then emit its second read.
+    let reads = 0;
+    const entry = {
+      rel: 'help',
+      href: '/x',
+      get type() {
+        return reads++ === 0 ? undefined : 'a\r\nX-Injected: 1';
+      },
+    };
+    const metadata = buildDeprecationMetadata(
+      { deprecatedAt: '2026-07-01', links: [entry as never] },
+      WHERE,
+    );
+    expect(metadata.linkHeader).toBe('</x>; rel="help"');
+  });
+
+  it('reads each option and links[] field exactly once', () => {
+    const reads: Record<string, number> = {};
+    const counted = <T extends object>(target: T, prefix: string): T =>
+      new Proxy(target, {
+        get(object, key, receiver) {
+          if (typeof key === 'string') reads[prefix + key] = (reads[prefix + key] ?? 0) + 1;
+          return Reflect.get(object, key, receiver);
+        },
+      });
+    buildDeprecationMetadata(
+      counted(
+        {
+          deprecatedAt: '2026-07-01',
+          sunsetAt: '2027-01-01',
+          link: '/docs',
+          successor: '/v2',
+          note: 'n',
+          links: [counted({ rel: 'alternate', href: '/v3', type: 'text/html' }, 'links[0].')],
+        },
+        '',
+      ),
+      WHERE,
+    );
+    expect(reads).toEqual({
+      deprecatedAt: 1,
+      sunsetAt: 1,
+      link: 1,
+      successor: 1,
+      note: 1,
+      links: 1,
+      'links[0].rel': 1,
+      'links[0].href': 1,
+      'links[0].type': 1,
+    });
   });
 
   it('truncates fractional seconds so headers, ISO values, and epoch agree', () => {

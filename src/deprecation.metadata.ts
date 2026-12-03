@@ -15,11 +15,15 @@ export function buildDeprecationMetadata(
   options: DeprecatedOptions,
   where: string,
 ): DeprecationMetadata {
-  const deprecatedAt = parseDateOption(options.deprecatedAt, 'deprecatedAt', where);
+  // Every option is read exactly once, and only those reads are validated and
+  // emitted: an accessor returning a different value on a later read must not
+  // be able to slip past validation.
+  const { deprecatedAt: rawDeprecatedAt, sunsetAt: rawSunsetAt, link, successor, note } = options;
+  const customLinks: unknown = options.links;
+
+  const deprecatedAt = parseDateOption(rawDeprecatedAt, 'deprecatedAt', where);
   const sunsetAt =
-    options.sunsetAt === undefined
-      ? undefined
-      : parseDateOption(options.sunsetAt, 'sunsetAt', where);
+    rawSunsetAt === undefined ? undefined : parseDateOption(rawSunsetAt, 'sunsetAt', where);
 
   if (sunsetAt && sunsetAt.getTime() < deprecatedAt.getTime()) {
     throw new Error(
@@ -27,42 +31,47 @@ export function buildDeprecationMetadata(
     );
   }
 
-  if (options.note !== undefined && typeof options.note !== 'string') {
+  if (note !== undefined && typeof note !== 'string') {
     throw new Error(`[nestjs-deprecation] ${where}: "note" must be a string.`);
   }
-  if (options.links !== undefined && !Array.isArray(options.links)) {
+  if (customLinks !== undefined && !Array.isArray(customLinks)) {
     throw new Error(`[nestjs-deprecation] ${where}: "links" must be an array.`);
   }
 
   const links: LinkRelation[] = [];
-  if (options.link !== undefined) {
-    links.push({ rel: 'deprecation', href: assertHref(options.link, 'link', where) });
+  if (link !== undefined) {
+    links.push({ rel: 'deprecation', href: assertHref(link, 'link', where) });
   }
-  if (options.successor !== undefined) {
-    links.push({
-      rel: 'successor-version',
-      href: assertHref(options.successor, 'successor', where),
-    });
+  if (successor !== undefined) {
+    links.push({ rel: 'successor-version', href: assertHref(successor, 'successor', where) });
   }
-  const shorthandRels = new Set(links.map((link) => link.rel));
-  for (const [index, custom] of (options.links ?? []).entries()) {
+  const shorthandRels = new Set(links.map((entry) => entry.rel));
+  /** Lowercased relation types emitted so far. */
+  const seenRels = new Set(shorthandRels);
+  for (const [index, custom] of ((customLinks ?? []) as unknown[]).entries()) {
     if (typeof custom !== 'object' || custom === null) {
       throw new Error(`[nestjs-deprecation] ${where}: "links[${index}]" must be an object.`);
     }
-    if (typeof custom.rel !== 'string' || custom.rel.length === 0) {
+    const { rel, href, type } = custom as Record<string, unknown>;
+    if (typeof rel !== 'string' || rel.length === 0) {
       throw new Error(
         `[nestjs-deprecation] ${where}: "links[${index}].rel" must be a non-empty string.`,
       );
     }
-    assertQuotedParamSafe(custom.rel, `links[${index}].rel`, where);
-    assertSingletonRel(custom.rel, links, shorthandRels, `links[${index}].rel`, where);
-    if (custom.type !== undefined) {
-      assertQuotedParamSafe(custom.type, `links[${index}].type`, where);
+    const relTypes = parseRelTypes(
+      assertQuotedParamSafe(rel, `links[${index}].rel`, where),
+      `links[${index}].rel`,
+      where,
+    );
+    for (const relType of relTypes) {
+      assertSingletonRel(relType, seenRels, shorthandRels, `links[${index}].rel`, where);
     }
+    for (const relType of relTypes) seenRels.add(relType.toLowerCase());
     links.push({
-      rel: custom.rel,
-      href: assertHref(custom.href, `links[${index}].href`, where),
-      type: custom.type,
+      rel: relTypes.join(' '),
+      href: assertHref(href, `links[${index}].href`, where),
+      type:
+        type === undefined ? undefined : assertQuotedParamSafe(type, `links[${index}].type`, where),
     });
   }
 
@@ -73,7 +82,7 @@ export function buildDeprecationMetadata(
     deprecatedAtIso: deprecatedAt.toISOString(),
     sunsetAtIso: sunsetAt?.toISOString(),
     sunsetEpochMs: sunsetAt?.getTime(),
-    note: options.note,
+    note,
   });
 }
 
@@ -87,21 +96,36 @@ const SINGLETON_RELS = new Map([
   ['successor-version', 'successor'],
 ]);
 
+/**
+ * RFC 8288: rel is a space-separated list of relation types. Spacing is
+ * normalized for the wire; case is kept, since extension relation types are
+ * URIs, but comparisons are case-insensitive.
+ */
+function parseRelTypes(rel: string, option: string, where: string): string[] {
+  const relTypes = rel.split(' ').filter((relType) => relType.length > 0);
+  if (relTypes.length === 0) {
+    throw new Error(
+      `[nestjs-deprecation] ${where}: "${option}" must contain at least one relation type.`,
+    );
+  }
+  return relTypes;
+}
+
 function assertSingletonRel(
-  rel: string,
-  accumulated: LinkRelation[],
+  relType: string,
+  seenRels: ReadonlySet<string>,
   shorthandRels: ReadonlySet<string>,
   option: string,
   where: string,
 ): void {
-  const shorthandOption = SINGLETON_RELS.get(rel);
-  if (shorthandOption === undefined) return;
-  if (!accumulated.some((link) => link.rel === rel)) return;
-  const source = shorthandRels.has(rel)
+  const normalized = relType.toLowerCase();
+  const shorthandOption = SINGLETON_RELS.get(normalized);
+  if (shorthandOption === undefined || !seenRels.has(normalized)) return;
+  const source = shorthandRels.has(normalized)
     ? `the "${shorthandOption}" option`
     : 'an earlier "links" entry';
   throw new Error(
-    `[nestjs-deprecation] ${where}: "${option}" is redundant — only one "${rel}" link relation is allowed (RFC 9745), and it is already provided by ${source}.`,
+    `[nestjs-deprecation] ${where}: "${option}" is redundant — only one "${normalized}" link relation is allowed (RFC 9745), and it is already provided by ${source}.`,
   );
 }
 
@@ -113,6 +137,9 @@ function assertSingletonRel(
  */
 const ISO_DATE =
   /^(\d{4})-(\d{2})-(\d{2})(?:[Tt]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2})?)?$/;
+
+/** A Date object skips the ISO_DATE grammar, so its year is bounded here. */
+const YEAR_10000 = Date.UTC(10000, 0, 1);
 
 function parseDateOption(value: unknown, option: string, where: string): Date {
   if (!(value instanceof Date) && typeof value !== 'string') {
@@ -131,6 +158,11 @@ function parseDateOption(value: unknown, option: string, where: string): Date {
   if (Number.isNaN(date.getTime())) {
     throw new Error(
       `[nestjs-deprecation] ${where}: "${option}" is not a valid date: ${String(value)}`,
+    );
+  }
+  if (date.getTime() >= YEAR_10000) {
+    throw new Error(
+      `[nestjs-deprecation] ${where}: "${option}" must not be after 9999-12-31 (the Sunset header and ISO dates carry a four-digit year).`,
     );
   }
   if (date.getTime() < 0) {
@@ -183,11 +215,17 @@ function assertHref(href: unknown, option: string, where: string): string {
     );
   }
   if (!href.startsWith('/')) {
-    try {
-      new URL(href);
-    } catch {
+    const protocol = parseProtocol(href);
+    if (protocol === undefined) {
       throw new Error(
         `[nestjs-deprecation] ${where}: "${option}" must be a valid URL or absolute path, got: ${String(href)}`,
+      );
+    }
+    // Consumers render these targets as links (docs portals, dashboards,
+    // migration tooling), where javascript: or data: would execute.
+    if (protocol !== 'http:' && protocol !== 'https:') {
+      throw new Error(
+        `[nestjs-deprecation] ${where}: "${option}" must be an http(s) URL or an absolute path, got scheme: ${protocol}`,
       );
     }
   }
@@ -195,30 +233,43 @@ function assertHref(href: unknown, option: string, where: string): string {
   // and < > " \ cannot appear raw in a URI-reference, and a URI-reference is
   // ASCII by definition. Non-ASCII would also fail at send time: Node rejects
   // it (a 500 under Fastify, which validates after the interceptor has run)
-  // or mis-encodes Latin-1. Require pre-encoded input.
-  if (/[^\x21-\x7E]|[<>"\\]/.test(href)) {
+  // or mis-encodes Latin-1. Require pre-encoded input. A backtick is not a
+  // URI character either, and would end the Swagger code span early.
+  if (/[^\x21-\x7E]|[<>"\\`]/.test(href)) {
     throw new Error(
-      `[nestjs-deprecation] ${where}: "${option}" must not contain whitespace, control characters, non-ASCII characters, or any of < > " \\ — percent-encode them instead`,
+      `[nestjs-deprecation] ${where}: "${option}" must not contain whitespace, control characters, non-ASCII characters, or any of < > " \\ \` — percent-encode them instead`,
     );
   }
   return href;
+}
+
+function parseProtocol(href: string): string | undefined {
+  try {
+    return new URL(href).protocol;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
  * rel/type are emitted inside HTTP quoted-strings, where control characters,
  * double quotes and backslashes cannot appear raw (RFC 9110 §5.6.4). The
  * obs-text range that grammar still tolerates is rejected too: Node refuses
- * most of it and Fastify mis-encodes the rest.
+ * most of it and Fastify mis-encodes the rest. Angle brackets never occur in
+ * a relation or media type, and admitting them would let a value smuggle a
+ * decoy "<url>" to clients that split the header on commas; a backtick would
+ * end the Swagger code span early.
  */
-function assertQuotedParamSafe(value: unknown, option: string, where: string): void {
+function assertQuotedParamSafe(value: unknown, option: string, where: string): string {
   if (typeof value !== 'string') {
     throw new Error(
       `[nestjs-deprecation] ${where}: "${option}" must be a string, got: ${typeof value}`,
     );
   }
-  if (/[^\x20-\x7E]|["\\]/.test(value)) {
+  if (/[^\x20-\x7E]|["\\<>`]/.test(value)) {
     throw new Error(
-      `[nestjs-deprecation] ${where}: "${option}" must not contain control characters, non-ASCII characters, double quotes, or backslashes`,
+      `[nestjs-deprecation] ${where}: "${option}" must not contain control characters, non-ASCII characters, double quotes, backslashes, or any of < > \``,
     );
   }
+  return value;
 }
