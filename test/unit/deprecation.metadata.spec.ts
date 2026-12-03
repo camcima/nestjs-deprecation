@@ -291,6 +291,63 @@ describe('buildDeprecationMetadata', () => {
       { deprecatedAt: '2026-07-01T00:00:00Z', links: [{ rel: '   ', href: '/v2' }] },
       /"links\[0\]\.rel" must contain at least one relation type/,
     ],
+    // Naive parsers split the header on "," and ";" without honoring quotes,
+    // so either inside rel or type could set a link parameter of its own,
+    // e.g. a second successor-version that bypasses the singleton check.
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        successor: '/v2/orders',
+        links: [{ rel: 'alternate; rel=successor-version', href: 'https://evil.example/v2' }],
+      },
+      /"links\[0\]\.rel" must not contain "," or ";"/,
+    ],
+    [
+      { deprecatedAt: '2026-07-01T00:00:00Z', links: [{ rel: 'alternate, help', href: '/v2' }] },
+      /"links\[0\]\.rel" must not contain "," or ";"/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        links: [{ rel: 'alternate', href: '/v2', type: 'text/html; rel=successor-version' }],
+      },
+      /"links\[0\]\.type" must not set the link parameter "rel"/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        links: [{ rel: 'alternate', href: '/v2', type: 'text/html;ANCHOR=x' }],
+      },
+      /"links\[0\]\.type" must not set the link parameter "anchor"/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        links: [{ rel: 'alternate', href: '/v2', type: 'text/html; title*=x' }],
+      },
+      /"links\[0\]\.type" must not set the link parameter "title"/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        links: [{ rel: 'alternate', href: '/v2', type: 'whatever' }],
+      },
+      /"links\[0\]\.type" must be a media type/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        links: [{ rel: 'alternate', href: '/v2', type: 'text/html, text/plain' }],
+      },
+      /"links\[0\]\.type" must be a media type/,
+    ],
+    [
+      {
+        deprecatedAt: '2026-07-01T00:00:00Z',
+        links: [{ rel: 'alternate', href: '/v2', type: 'text/html;' }],
+      },
+      /"links\[0\]\.type" must be a media type/,
+    ],
   ])('rejects invalid options: %j', (options, message) => {
     expect(() => buildDeprecationMetadata(options as never, WHERE)).toThrow(message);
   });
@@ -350,6 +407,17 @@ describe('buildDeprecationMetadata', () => {
       /OrdersController\.list/,
     );
   });
+
+  it.each(['application/json', 'application/vnd.api+json;version=2', 'text/html ; charset=utf-8'])(
+    'accepts the media type %j',
+    (type) => {
+      const metadata = buildDeprecationMetadata(
+        { deprecatedAt: '2026-07-01', links: [{ rel: 'alternate', href: '/v2', type }] },
+        WHERE,
+      );
+      expect(metadata.linkHeader).toBe(`</v2>; rel="alternate"; type="${type}"`);
+    },
+  );
 
   it('accepts the last representable second of year 9999', () => {
     const metadata = buildDeprecationMetadata(

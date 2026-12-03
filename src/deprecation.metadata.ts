@@ -71,7 +71,13 @@ export function buildDeprecationMetadata(
       rel: relTypes.join(' '),
       href: assertHref(href, `links[${index}].href`, where),
       type:
-        type === undefined ? undefined : assertQuotedParamSafe(type, `links[${index}].type`, where),
+        type === undefined
+          ? undefined
+          : assertMediaType(
+              assertQuotedParamSafe(type, `links[${index}].type`, where),
+              `links[${index}].type`,
+              where,
+            ),
     });
   }
 
@@ -102,6 +108,13 @@ const SINGLETON_RELS = new Map([
  * URIs, but comparisons are case-insensitive.
  */
 function parseRelTypes(rel: string, option: string, where: string): string[] {
+  // Inside the quoted string these are inert to a conformant parser, but a
+  // naive one splits the header on them, letting rel="alternate;
+  // rel=successor-version" claim a relation the singleton check rejects.
+  // Neither occurs in a registered relation type.
+  if (/[,;]/.test(rel)) {
+    throw new Error(`[nestjs-deprecation] ${where}: "${option}" must not contain "," or ";".`);
+  }
   const relTypes = rel.split(' ').filter((relType) => relType.length > 0);
   if (relTypes.length === 0) {
     throw new Error(
@@ -109,6 +122,37 @@ function parseRelTypes(rel: string, option: string, where: string): string[] {
     );
   }
   return relTypes;
+}
+
+/** RFC 9110 tchar, minus the backtick (rejected separately for Swagger). */
+const TOKEN = "[!#$%&'*+.^_|~0-9A-Za-z-]+";
+/** RFC 9110 §8.3.1 media-type; parameter values are tokens, as quotes are rejected. */
+const MEDIA_TYPE = new RegExp(`^${TOKEN}/${TOKEN}(?: *; *${TOKEN}=${TOKEN})*$`);
+/** RFC 8288 link parameters: a media-type parameter by one of these names would set it. */
+const LINK_PARAMS = new Set(['rel', 'rev', 'anchor', 'type', 'title', 'hreflang', 'media']);
+
+/**
+ * type is emitted as a quoted string, but naive parsers split the header on
+ * ";" regardless, so type="text/html; rel=successor-version" would override
+ * the link's relation. Parsing it as a media type keeps genuine parameters
+ * (charset, version) while rejecting ones that collide with link parameters.
+ */
+function assertMediaType(type: string, option: string, where: string): string {
+  if (!MEDIA_TYPE.test(type)) {
+    throw new Error(
+      `[nestjs-deprecation] ${where}: "${option}" must be a media type such as text/html or text/html; charset=utf-8, got: ${type}`,
+    );
+  }
+  for (const parameter of type.split(';').slice(1)) {
+    // "title*" is the extended form of "title" (RFC 8187).
+    const name = parameter.split('=')[0].trim().toLowerCase().replace(/\*$/, '');
+    if (LINK_PARAMS.has(name)) {
+      throw new Error(
+        `[nestjs-deprecation] ${where}: "${option}" must not set the link parameter "${name}".`,
+      );
+    }
+  }
+  return type;
 }
 
 function assertSingletonRel(
