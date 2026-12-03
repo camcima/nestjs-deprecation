@@ -49,11 +49,13 @@ export class DeprecationModule {
 }
 
 function createOptionsProviders(asyncOptions: DeprecationModuleAsyncOptions): Provider[] {
-  if (asyncOptions.useFactory) {
+  const { useFactory } = asyncOptions;
+  if (useFactory) {
     return [
       {
         provide: DEPRECATION_MODULE_OPTIONS,
-        useFactory: asyncOptions.useFactory,
+        useFactory: async (...args: unknown[]) =>
+          validateResolvedOptions(await useFactory(...args)),
         inject: asyncOptions.inject ?? [],
       },
     ];
@@ -69,7 +71,8 @@ function createOptionsProviders(asyncOptions: DeprecationModuleAsyncOptions): Pr
   const providers: Provider[] = [
     {
       provide: DEPRECATION_MODULE_OPTIONS,
-      useFactory: (factory: DeprecationOptionsFactory) => factory.createDeprecationOptions(),
+      useFactory: async (factory: DeprecationOptionsFactory) =>
+        validateResolvedOptions(await factory.createDeprecationOptions()),
       inject: [factoryType],
     },
   ];
@@ -78,4 +81,19 @@ function createOptionsProviders(asyncOptions: DeprecationModuleAsyncOptions): Pr
     providers.push({ provide: asyncOptions.useClass, useClass: asyncOptions.useClass });
   }
   return providers;
+}
+
+/**
+ * The interceptor treats undefined options as "not configured" — it must, for
+ * manual construction — so an async source resolving to undefined (e.g.
+ * cfg.get('deprecation') with a renamed key) is rejected here instead, where
+ * it is still distinguishable from an absent provider.
+ */
+function validateResolvedOptions(options: unknown): DeprecationModuleOptions {
+  if (options === undefined) {
+    throw new Error(
+      '[nestjs-deprecation] DeprecationModule options must be an object, got: undefined. Check that your forRootAsync() factory returns the options.',
+    );
+  }
+  return validateModuleOptions(options);
 }
