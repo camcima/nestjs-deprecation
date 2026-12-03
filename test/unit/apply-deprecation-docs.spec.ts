@@ -339,4 +339,43 @@ describe('applyDeprecationDocs', () => {
     expect(() => applyDeprecationDocs(document, app)).not.toThrow();
     expect(document.paths['/orders'].get.deprecated).toBeUndefined();
   });
+
+  describe('idempotency', () => {
+    @Controller('orders')
+    class OrdersController {
+      @Deprecated({ deprecatedAt: '2026-07-01T00:00:00Z', sunsetAt: '2027-01-01T00:00:00Z' })
+      @Get()
+      list() {
+        return null;
+      }
+    }
+
+    it('is a no-op when applied to the same document twice', () => {
+      const document = documentWith('/orders');
+      applyDeprecationDocs(document, stubApp([OrdersController]));
+      const once = structuredClone(document);
+      applyDeprecationDocs(document, stubApp([OrdersController]));
+      expect(document).toEqual(once);
+    });
+
+    it('fully annotates an operation whose description already contains the generated text', () => {
+      // A hand-written description may coincide with the generated block; it
+      // must not be mistaken for an earlier run of this transform.
+      const description = '**Deprecated** since 2026-07-01.\n\n**Sunset**: 2027-01-01.';
+      const document = {
+        paths: { '/orders': { get: { description } as Record<string, unknown> } },
+      };
+      applyDeprecationDocs(document, stubApp([OrdersController]));
+      const operation = document.paths['/orders'].get as {
+        deprecated?: boolean;
+        description?: string;
+        'x-sunset'?: string;
+        responses?: Record<string, { headers?: Record<string, unknown> }>;
+      };
+      expect(operation.deprecated).toBe(true);
+      expect(operation['x-sunset']).toBe('2027-01-01');
+      expect(operation.description).toBe(description);
+      expect(Object.keys(operation.responses!.default.headers!)).toEqual(['Deprecation', 'Sunset']);
+    });
+  });
 });
