@@ -40,29 +40,32 @@ export class DeprecationInterceptor implements NestInterceptor {
   }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    // The handler is called exactly once, outside the try: nothing this
+    // interceptor does may skip it, and a throw of its own must not be
+    // swallowed and retried.
     try {
-      if (this.options.enabled === false || context.getType() !== 'http') {
-        return next.handle();
-      }
-
-      const metadata = this.resolveMetadata(context.getHandler(), context.getClass());
-      if (metadata) {
-        const http = context.switchToHttp();
-        const request = http.getRequest<RouteCarrier>();
-        // Tolerate duplicate module registration (forRoot() imported twice
-        // creates two interceptor instances): the first writer wins; later
-        // instances skip so Link relations and telemetry are not duplicated.
-        if (!this.claimRequest(request)) {
-          // Write BEFORE next.handle() so headers survive thrown exceptions and
-          // are flushed with the first byte of streaming responses.
-          this.writeHeaders(http.getResponse(), metadata);
-          this.notify(context, request, metadata);
-        }
+      if (this.options.enabled !== false && context.getType() === 'http') {
+        this.signal(context);
       }
     } catch (error) {
-      this.warnOnce('intercept', `Deprecation interceptor skipped: ${String(error)}`);
+      this.warnOnce('intercept', `Deprecation interceptor skipped: ${safeString(error)}`);
     }
     return next.handle();
+  }
+
+  private signal(context: ExecutionContext): void {
+    const metadata = this.resolveMetadata(context.getHandler(), context.getClass());
+    if (!metadata) return;
+    const http = context.switchToHttp();
+    const request = http.getRequest<RouteCarrier>();
+    // Tolerate duplicate module registration (forRoot() imported twice
+    // creates two interceptor instances): the first writer wins; later
+    // instances skip so Link relations and telemetry are not duplicated.
+    if (this.claimRequest(request)) return;
+    // Write BEFORE next.handle() so headers survive thrown exceptions and
+    // are flushed with the first byte of streaming responses.
+    this.writeHeaders(http.getResponse(), metadata);
+    this.notify(context, request, metadata);
   }
 
   /**
@@ -70,11 +73,20 @@ export class DeprecationInterceptor implements NestInterceptor {
    * response that is always already sent would otherwise log at full request
    * rate. Repeats of the same message are dropped; a message that changes
    * still surfaces, so a new fault is never hidden behind an old one.
+   *
+   * Never throws: Nest's Logger forwards to the app's own LoggerService
+   * without a try/catch, and this runs on the request path and inside a
+   * detached promise handler, where a throw would fail the request or
+   * surface as an unhandled rejection.
    */
   private warnOnce(category: string, message: string): void {
     if (this.lastWarning.get(category) === message) return;
     this.lastWarning.set(category, message);
-    this.logger.warn(message);
+    try {
+      this.logger.warn(message);
+    } catch {
+      // Nowhere left to report to.
+    }
   }
 
   /**
@@ -150,7 +162,7 @@ export class DeprecationInterceptor implements NestInterceptor {
         );
       }
     } catch (error) {
-      this.warnOnce('headers', `Failed to write deprecation headers: ${String(error)}`);
+      this.warnOnce('headers', `Failed to write deprecation headers: ${safeString(error)}`);
     }
   }
 
@@ -174,12 +186,12 @@ export class DeprecationInterceptor implements NestInterceptor {
         result.then(undefined, (error) => {
           this.warnOnce(
             'listener-rejected',
-            `onDeprecatedCall listener rejected: ${String(error)}`,
+            `onDeprecatedCall listener rejected: ${safeString(error)}`,
           );
         });
       }
     } catch (error) {
-      this.warnOnce('listener-threw', `onDeprecatedCall listener threw: ${String(error)}`);
+      this.warnOnce('listener-threw', `onDeprecatedCall listener threw: ${safeString(error)}`);
     }
   }
 }
@@ -224,6 +236,15 @@ interface RouteCarrier {
  */
 function resolveRoutePattern(request: RouteCarrier): string {
   return request.routeOptions?.url ?? request.routerPath ?? request.route?.path ?? 'unknown';
+}
+
+/** String(value), except that it never throws (e.g. for a null-prototype object). */
+function safeString(value: unknown): string {
+  try {
+    return String(value);
+  } catch {
+    return '[value not convertible to a string]';
+  }
 }
 
 function isThenable(value: unknown): value is PromiseLike<unknown> {
