@@ -330,8 +330,9 @@ function decorateOperation(
   metadata: DeprecationMetadata,
   xSunset: boolean,
 ): void {
-  const block = buildDeprecationBlock(metadata);
-  if (operation.description?.includes(block)) return; // already applied — keep idempotent
+  // Each step below is idempotent on its own. Inferring "already applied"
+  // from the description would skip all of them for a hand-written
+  // description that happens to contain the generated text.
   operation.deprecated = true;
   // Date-only (RFC 3339 full-date): the form every oasdiff example uses, and
   // the same slice the description block shows, so the two cannot disagree.
@@ -339,7 +340,12 @@ function decorateOperation(
   if (xSunset && metadata.sunsetAtIso && operation['x-sunset'] === undefined) {
     operation['x-sunset'] = metadata.sunsetAtIso.slice(0, 10);
   }
-  operation.description = operation.description ? `${operation.description}\n\n${block}` : block;
+  const block = buildDeprecationBlock(metadata);
+  if (!operation.description) {
+    operation.description = block;
+  } else if (!operation.description.includes(block)) {
+    operation.description = `${operation.description}\n\n${block}`;
+  }
 
   const responses = (operation.responses ??= {});
   if (Object.keys(responses).length === 0) {
