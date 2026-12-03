@@ -1,0 +1,23 @@
+src/otel/create-otel-deprecation-listener.ts
+  s_2c83fe17f1e509::t_056c50063700ed 6-25,67
+README.md
+  s_2c83fe17f1e509::t_d16cd5f76f2c4b 195,336
+test/unit/otel-listener.spec.ts
+  s_2c83fe17f1e509::t_ce5c8375548b42 108-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f98cd10f97d5746633c2468047493a1efc2081fa",
+  "prompts": {},
+  "sessions": {
+    "s_2c83fe17f1e509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7039040d-86cd-4b2b-ab32-8057ace26c73",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
