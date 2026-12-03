@@ -48,10 +48,12 @@ jobs:
       - run: pnpm run test:cov
       - name: Upload coverage to Codecov
         # One upload per commit is enough; the matrix runs the same suite on
-        # every Node version. Dependabot PRs are included: v7 uploads fine from
-        # a restricted token on a public repo, so the exclusion this step used
-        # to carry is no longer needed.
-        if: matrix.node-version == 22
+        # every Node version. Dependabot PRs are skipped: their runs get no
+        # Actions secrets, and Codecov rejects a tokenless upload from a branch
+        # of this repository ("Token required because branch is protected"),
+        # failing the job after the tests have passed. They only bump
+        # dependencies, and the push to main uploads coverage anyway.
+        if: matrix.node-version == 22 && github.event.pull_request.user.login != 'dependabot[bot]'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
