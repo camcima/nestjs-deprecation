@@ -397,4 +397,108 @@ describe('DeprecationInterceptor', () => {
     await firstValueFrom(interceptor.intercept(context, next));
     expect(events[0].route).toBe('unknown');
   });
+
+  describe('when its own error reporting fails', () => {
+    /** Runs `body`, then returns every unhandled rejection seen meanwhile. */
+    async function collectUnhandled(body: () => Promise<void>): Promise<unknown[]> {
+      const unhandled: unknown[] = [];
+      const capture = (reason: unknown) => unhandled.push(reason);
+      process.on('unhandledRejection', capture);
+      try {
+        await body();
+        await new Promise((resolve) => setImmediate(resolve));
+      } finally {
+        process.off('unhandledRejection', capture);
+      }
+      return unhandled;
+    }
+
+    const throwingLogger = () =>
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
+        throw new Error('logger transport closed');
+      });
+
+    it('contains a rejected listener when the logger throws', async () => {
+      const warn = throwingLogger();
+      try {
+        const unhandled = await collectUnhandled(async () => {
+          const { interceptor, context } = createHarness(OrdersController.prototype.list, {
+            onDeprecatedCall: async () => {
+              throw new Error('async listener boom');
+            },
+          });
+          await expect(firstValueFrom(interceptor.intercept(context, next))).resolves.toBe('ok');
+        });
+        expect(unhandled).toEqual([]);
+        expect(warn).toHaveBeenCalledTimes(1);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('contains a listener rejection value that cannot be converted to a string', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        const unhandled = await collectUnhandled(async () => {
+          const { interceptor, context } = createHarness(OrdersController.prototype.list, {
+            onDeprecatedCall: () => Promise.reject(Object.create(null)),
+          });
+          await expect(firstValueFrom(interceptor.intercept(context, next))).resolves.toBe('ok');
+        });
+        expect(unhandled).toEqual([]);
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining('onDeprecatedCall listener rejected'),
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('still runs the route handler when the logger throws', async () => {
+      const warn = throwingLogger();
+      try {
+        const { interceptor, context } = createHarness(OrdersController.prototype.list, {
+          onDeprecatedCall: () => {
+            throw new Error('sync listener boom');
+          },
+        });
+        await expect(firstValueFrom(interceptor.intercept(context, next))).resolves.toBe('ok');
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('still runs the route handler when a thrown value cannot be converted to a string', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        const { interceptor, context, headers } = createHarness(OrdersController.prototype.list, {
+          onDeprecatedCall: () => {
+            throw Object.create(null);
+          },
+        });
+        await expect(firstValueFrom(interceptor.intercept(context, next))).resolves.toBe('ok');
+        expect(headers.Deprecation).toBe('@1782864000');
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining('onDeprecatedCall listener threw'),
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    });
+  });
+
+  it('calls the route handler exactly once, letting its own synchronous throw propagate', () => {
+    let calls = 0;
+    const throwingNext: CallHandler = {
+      handle: () => {
+        calls++;
+        throw new Error('handler setup failed');
+      },
+    };
+    const { interceptor, context } = createHarness(OrdersController.prototype.list, {
+      enabled: false,
+    });
+    expect(() => interceptor.intercept(context, throwingNext)).toThrow('handler setup failed');
+    expect(calls).toBe(1);
+  });
 });
