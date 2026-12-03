@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.0.0](https://github.com/camcima/nestjs-deprecation/compare/v1.2.1...v2.0.0) (2026-12-03)
+
+### ⚠ BREAKING CHANGES
+
+* **metadata:** links[].rel containing "," or ";", a links[].type that is
+  not a media type, and a media-type parameter named after a link parameter
+  now throw at boot.
+* Node.js 20 is no longer supported; the minimum is now Node.js 22.
+* **metadata:** options that used to be accepted now throw at boot: a
+  non-http(s) URL in link/successor/links[].href, <, > or a backtick in
+  links[].rel/type or a backtick in an href, a links[].rel duplicating
+  "deprecation"/"successor-version" in a different case or inside a list,
+  a whitespace-only rel, and dates after 9999-12-31.
+
+### Features
+
+* drop Node.js 20 support ([#13](https://github.com/camcima/nestjs-deprecation/issues/13)) ([0b4ad49](https://github.com/camcima/nestjs-deprecation/commit/0b4ad49ebdd0cfcb2244114448122e893273ce6a))
+
+### Bug Fixes
+
+* **interceptor:** never let error reporting break the request or the process ([#20](https://github.com/camcima/nestjs-deprecation/issues/20)) ([18224ac](https://github.com/camcima/nestjs-deprecation/commit/18224ac5ada863d122d8906c8355bab8e6244a78))
+* **metadata:** stop rel and type from smuggling link parameters ([#21](https://github.com/camcima/nestjs-deprecation/issues/21)) ([6f33259](https://github.com/camcima/nestjs-deprecation/commit/6f33259f92f18b33b9f59d72c3d4095a7895ddb0))
+* **metadata:** tighten @Deprecated() option validation ([#21](https://github.com/camcima/nestjs-deprecation/issues/21)) ([93ae1ac](https://github.com/camcima/nestjs-deprecation/commit/93ae1ac1cb22adcb8ad4bc5700ecd3a874fb8d66))
+* **module:** reject ambiguous or missing forRootAsync options ([#22](https://github.com/camcima/nestjs-deprecation/issues/22)) ([69ce5f2](https://github.com/camcima/nestjs-deprecation/commit/69ce5f2bc99d68fb046fbccc1ced17940408aa70))
+* **module:** reject forRootAsync options that resolve to undefined ([#20](https://github.com/camcima/nestjs-deprecation/issues/20)) ([6ae4490](https://github.com/camcima/nestjs-deprecation/commit/6ae449080e9df8d5fc73e2f1f791dd2de2b354e8))
+* **otel:** report unknown HTTP methods as _OTHER ([#22](https://github.com/camcima/nestjs-deprecation/issues/22)) ([6c43424](https://github.com/camcima/nestjs-deprecation/commit/6c434247e132051553ff06675d8e8c4003c90290))
+* **swagger:** annotate operations whose description already contains the generated block ([#22](https://github.com/camcima/nestjs-deprecation/issues/22)) ([97ff901](https://github.com/camcima/nestjs-deprecation/commit/97ff90140c806ada1a46223832268733db87be49))
+
 ## [1.2.1](https://github.com/camcima/nestjs-deprecation/compare/v1.2.0...v1.2.1) (2026-09-27)
 
 ### Bug Fixes
