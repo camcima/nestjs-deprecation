@@ -105,4 +105,45 @@ describe('createOtelDeprecationListener', () => {
     expect(metric!.dataPoints[0].attributes).not.toHaveProperty('deprecation.sunset_date');
     await meterProvider.shutdown();
   });
+
+  describe('http.request.method', () => {
+    async function recordedMethods(methods: string[]): Promise<unknown[]> {
+      const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+      const reader = new PeriodicExportingMetricReader({
+        exporter,
+        exportIntervalMillis: 3600_000,
+      });
+      const meterProvider = new MeterProvider({ readers: [reader] });
+      const listener = createOtelDeprecationListener({ meterProvider });
+      for (const method of methods) listener(makeEvent({ method }));
+      await reader.forceFlush();
+      const metric = exporter
+        .getMetrics()[0]
+        .scopeMetrics.flatMap((s) => s.metrics)
+        .find((m) => m.descriptor.name === DEPRECATED_REQUESTS_METRIC)!;
+      await meterProvider.shutdown();
+      return metric.dataPoints.map((p) => p.attributes['http.request.method']);
+    }
+
+    it('keeps the methods OpenTelemetry defines as known', async () => {
+      const known = [
+        'CONNECT',
+        'DELETE',
+        'GET',
+        'HEAD',
+        'OPTIONS',
+        'PATCH',
+        'POST',
+        'PUT',
+        'TRACE',
+      ];
+      expect((await recordedMethods(known)).sort()).toEqual([...known].sort());
+    });
+
+    it('reports any other method as _OTHER, bounding the metric cardinality', async () => {
+      // An @All() route accepts every method Node parses (PROPFIND, MKCOL, ...).
+      const methods = await recordedMethods(['PROPFIND', 'MKCOL', 'get', 'UNKNOWN']);
+      expect(methods).toEqual(['_OTHER']);
+    });
+  });
 });

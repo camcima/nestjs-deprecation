@@ -192,7 +192,7 @@ DeprecationModule.forRootAsync({
 });
 ```
 
-`forRootAsync` also accepts `useClass` or `useExisting`, pointing at a class that implements `DeprecationOptionsFactory`:
+Instead of `useFactory`, `forRootAsync` accepts `useClass` or `useExisting` (exactly one of the three), pointing at a class that implements `DeprecationOptionsFactory`:
 
 ```typescript
 import { DeprecationModuleOptions, DeprecationOptionsFactory } from '@camcima/nestjs-deprecation';
@@ -333,7 +333,7 @@ This registers a counter named `http.server.deprecated_requests` with attributes
 
 | Attribute                 | Type      | Notes                                                                                                                      |
 | ------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `http.request.method`     | `string`  | e.g. `"GET"`                                                                                                               |
+| `http.request.method`     | `string`  | e.g. `"GET"`; any method outside the OpenTelemetry-known set (RFC 9110 methods plus `PATCH`) is reported as `"_OTHER"`     |
 | `http.route`              | `string`  | route pattern, e.g. `"/orders/:id"`                                                                                        |
 | `deprecation.past_sunset` | `boolean` | whether the current time is past the configured sunset date                                                                |
 | `deprecation.sunset_date` | `string`  | ISO 8601 sunset date; **omitted** when no `sunsetAt` is set (keeps cardinality low — one value per route, not per request) |

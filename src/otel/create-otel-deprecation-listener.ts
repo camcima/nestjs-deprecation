@@ -3,6 +3,26 @@ import type { DeprecatedCallEvent, DeprecatedCallListener } from '../deprecation
 
 export const DEPRECATED_REQUESTS_METRIC = 'http.server.deprecated_requests';
 
+/**
+ * The methods OpenTelemetry's HTTP semantic conventions define as known
+ * (RFC 9110 plus PATCH); any other value is reported as "_OTHER". An @All()
+ * route matches every method Node parses, so passing them through would add
+ * a metric series per method. The raw value stays available to custom
+ * listeners as DeprecatedCallEvent.method; it is not recorded here, because
+ * http.request.method_original is a span attribute, not a metric dimension.
+ */
+const KNOWN_METHODS: ReadonlySet<string> = new Set([
+  'CONNECT',
+  'DELETE',
+  'GET',
+  'HEAD',
+  'OPTIONS',
+  'PATCH',
+  'POST',
+  'PUT',
+  'TRACE',
+]);
+
 export interface OtelDeprecationListenerOptions {
   /** Explicit provider; defaults to the process-global meter registry. */
   meterProvider?: MeterProvider;
@@ -44,7 +64,7 @@ export function createOtelDeprecationListener(
 
   return (event: DeprecatedCallEvent) => {
     const attributes: Attributes = {
-      'http.request.method': event.method,
+      'http.request.method': KNOWN_METHODS.has(event.method) ? event.method : '_OTHER',
       'http.route': event.route,
       'deprecation.past_sunset': event.isPastSunset,
     };
