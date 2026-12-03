@@ -178,4 +178,28 @@ describe('DeprecationModule', () => {
       ]),
     );
   });
+
+  it('forRootAsync rejects more than one of useFactory, useClass and useExisting', () => {
+    class DeprecationConfig implements DeprecationOptionsFactory {
+      createDeprecationOptions(): DeprecationModuleOptions {
+        return {};
+      }
+    }
+    const message = /accepts exactly one of "useFactory", "useClass", or "useExisting"/;
+    expect(() =>
+      DeprecationModule.forRootAsync({ useFactory: () => ({}), useClass: DeprecationConfig }),
+    ).toThrow(message);
+    expect(() =>
+      DeprecationModule.forRootAsync({
+        useClass: DeprecationConfig,
+        useExisting: DeprecationConfig,
+      }),
+    ).toThrow(message);
+  });
+
+  it.each([undefined, null, 'nope'])('forRootAsync rejects %j as its argument', (value) => {
+    expect(() => DeprecationModule.forRootAsync(value as never)).toThrow(
+      /\[nestjs-deprecation\] DeprecationModule\.forRootAsync\(\) expects an options object/,
+    );
+  });
 });

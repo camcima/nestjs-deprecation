@@ -34,6 +34,17 @@ export class DeprecationModule {
   }
 
   static forRootAsync(asyncOptions: DeprecationModuleAsyncOptions): DynamicModule {
+    if (typeof asyncOptions !== 'object' || asyncOptions === null) {
+      throw new Error(
+        '[nestjs-deprecation] DeprecationModule.forRootAsync() expects an options object with "useFactory", "useClass", or "useExisting".',
+      );
+    }
+    const sources = [asyncOptions.useFactory, asyncOptions.useClass, asyncOptions.useExisting];
+    if (sources.filter((source) => source !== undefined).length > 1) {
+      throw new Error(
+        '[nestjs-deprecation] DeprecationModule.forRootAsync() accepts exactly one of "useFactory", "useClass", or "useExisting".',
+      );
+    }
     return {
       module: DeprecationModule,
       imports: asyncOptions.imports ?? [],
