@@ -21,6 +21,7 @@ import {
 } from '@nestjs/core';
 import { DEPRECATION_METADATA_KEY } from '../deprecation.constants';
 import { DeprecationMetadata } from '../deprecation.interfaces';
+import { ownClassMetadata } from '../deprecation.metadata';
 
 /**
  * Path-item keys a route can occupy, derived from Nest's own enum so that
@@ -120,10 +121,7 @@ export function applyDeprecationDocs<TDocument extends DeprecationDocumentLike>(
     if (!metatype) continue;
     if (options?.filter && !options.filter(controller)) continue;
 
-    const classMetadata: DeprecationMetadata | undefined = Reflect.getMetadata(
-      DEPRECATION_METADATA_KEY,
-      metatype,
-    );
+    const classMetadata = ownClassMetadata(metatype);
     const controllerPaths = toPathArray(Reflect.getMetadata(PATH_METADATA, metatype));
     const modulePath = resolveModulePath(controller, applicationId);
     const controllerVersion: unknown = uriVersioning

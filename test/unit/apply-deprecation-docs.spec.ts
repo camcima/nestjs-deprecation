@@ -247,6 +247,36 @@ describe('applyDeprecationDocs', () => {
     expect(document.paths['/unrelated'].get.deprecated).toBeUndefined();
   });
 
+  it('does not extend a class-level deprecation to subclasses', () => {
+    @Deprecated({ deprecatedAt: '2026-07-01T00:00:00Z', sunsetAt: '2027-01-01T00:00:00Z' })
+    @Controller('v1/orders')
+    class OrdersV1Controller {
+      @Get()
+      list() {
+        return null;
+      }
+    }
+    @Controller('v2/orders')
+    class OrdersV2Controller extends OrdersV1Controller {
+      @Get()
+      override list() {
+        return null;
+      }
+    }
+    @Controller('v2/items')
+    class ItemsV2Controller extends OrdersV1Controller {}
+
+    const document = documentWith('/v1/orders', '/v2/orders', '/v2/items');
+    applyDeprecationDocs(
+      document,
+      stubApp([OrdersV1Controller, OrdersV2Controller, ItemsV2Controller]),
+    );
+    expect(document.paths['/v1/orders'].get.deprecated).toBe(true);
+    expect(document.paths['/v2/orders'].get.deprecated).toBeUndefined();
+    expect(document.paths['/v2/orders'].get).not.toHaveProperty('x-sunset');
+    expect(document.paths['/v2/items'].get.deprecated).toBeUndefined();
+  });
+
   it.each(['api', '/api', 'api/'])(
     'resolves the root route under the global prefix %j',
     (prefix) => {
