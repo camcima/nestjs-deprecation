@@ -51,13 +51,16 @@ export function createOtelDeprecationListener(
     // Re-create only when the provider identity changes, so the steady-state
     // cost is one registry lookup and a reference comparison per request.
     if (counter === undefined || provider !== boundProvider) {
-      boundProvider = provider;
-      counter = provider
+      // Commit the pair only once the counter exists: if the new provider
+      // throws, the next event retries instead of writing to the old counter.
+      const nextCounter = provider
         .getMeter('@camcima/nestjs-deprecation')
         .createCounter(DEPRECATED_REQUESTS_METRIC, {
           description: 'Number of requests served by deprecated endpoints',
           unit: '{request}',
         });
+      boundProvider = provider;
+      counter = nextCounter;
     }
     return counter;
   };

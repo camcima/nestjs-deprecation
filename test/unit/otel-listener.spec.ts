@@ -85,6 +85,35 @@ describe('createOtelDeprecationListener', () => {
     }
   });
 
+  it('retries binding to a new global provider whose first createCounter() threw', () => {
+    // Bound to the no-op first; when the real provider then fails once, the
+    // listener must not keep writing to the no-op counter forever.
+    metrics.disable();
+    const listener = createOtelDeprecationListener();
+    listener(makeEvent());
+
+    const add = vi.fn();
+    let ready = false;
+    const flakyProvider = {
+      getMeter: () => {
+        if (!ready) {
+          ready = true;
+          throw new Error('provider not ready');
+        }
+        return { createCounter: () => ({ add }) };
+      },
+    } as unknown as MeterProvider;
+    metrics.setGlobalMeterProvider(flakyProvider);
+
+    try {
+      expect(() => listener(makeEvent())).toThrow('provider not ready');
+      listener(makeEvent());
+      expect(add).toHaveBeenCalledTimes(1);
+    } finally {
+      metrics.disable();
+    }
+  });
+
   it('omits the sunset_date attribute when no sunset is set', async () => {
     const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
     const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 3600_000 });
