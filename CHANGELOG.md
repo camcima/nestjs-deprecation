@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.0.2](https://github.com/camcima/nestjs-deprecation/compare/v2.0.1...v2.0.2) (2026-12-04)
+
+### Bug Fixes
+
+* stop subclasses from inheriting class-level @Deprecated() ([#26](https://github.com/camcima/nestjs-deprecation/issues/26)) ([6f4f157](https://github.com/camcima/nestjs-deprecation/commit/6f4f15795e09803ce0ec25d0a02e309e6a47b0a5))
+
 ## [2.0.1](https://github.com/camcima/nestjs-deprecation/compare/v2.0.0...v2.0.1) (2026-12-04)
 
 ### Bug Fixes
