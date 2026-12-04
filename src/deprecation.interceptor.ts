@@ -12,6 +12,7 @@ import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { DEPRECATION_METADATA_KEY, DEPRECATION_MODULE_OPTIONS } from './deprecation.constants';
 import { DeprecationMetadata, DeprecationModuleOptions } from './deprecation.interfaces';
+import { ownClassMetadata } from './deprecation.metadata';
 
 /**
  * Per-request "already signalled" marker. Registered globally by key so that
@@ -111,10 +112,9 @@ export class DeprecationInterceptor implements NestInterceptor {
     if (cached !== undefined) return cached ?? undefined;
 
     const resolved =
-      this.reflector.getAllAndOverride<DeprecationMetadata | undefined>(DEPRECATION_METADATA_KEY, [
-        handler,
-        controller,
-      ]) ?? null;
+      this.reflector.get<DeprecationMetadata | undefined>(DEPRECATION_METADATA_KEY, handler) ??
+      ownClassMetadata(controller) ??
+      null;
     byController.set(controller, resolved);
     return resolved ?? undefined;
   }

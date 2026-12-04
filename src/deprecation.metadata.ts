@@ -4,6 +4,7 @@ import {
   toDeprecationHeaderValue,
   toSunsetHeaderValue,
 } from './header-values';
+import { DEPRECATION_METADATA_KEY } from './deprecation.constants';
 import { DeprecatedOptions, DeprecationMetadata } from './deprecation.interfaces';
 
 /**
@@ -90,6 +91,18 @@ export function buildDeprecationMetadata(
     sunsetEpochMs: sunsetAt?.getTime(),
     note,
   });
+}
+
+/**
+ * Class-level metadata of `controller` itself, never of a base class:
+ * Reflect.getMetadata walks the constructor chain, so a successor extending a
+ * deprecated controller (OrdersV2 extends OrdersV1) would otherwise announce
+ * the predecessor's Sunset date. A method-level decorator still follows its
+ * method into subclasses that inherit it, since they share the function.
+ */
+export function ownClassMetadata(controller: object): DeprecationMetadata | undefined {
+  return Reflect.getOwnMetadata(DEPRECATION_METADATA_KEY, controller) as
+    DeprecationMetadata | undefined;
 }
 
 /**

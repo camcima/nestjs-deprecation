@@ -238,7 +238,7 @@ describe('DeprecationInterceptor', () => {
   });
 
   it('reads decorator metadata once per handler instead of on every request', async () => {
-    const lookup = vi.spyOn(Reflector.prototype, 'getAllAndOverride');
+    const lookup = vi.spyOn(Reflector.prototype, 'get');
     try {
       const { interceptor, context } = createHarness(OrdersController.prototype.fresh);
       await firstValueFrom(interceptor.intercept(context, next));
@@ -248,6 +248,82 @@ describe('DeprecationInterceptor', () => {
     } finally {
       lookup.mockRestore();
     }
+  });
+
+  describe('class-level deprecation and inheritance', () => {
+    /** Runs one request through `interceptor`, returning headers and events. */
+    async function signalFor(handler: object, controller: unknown) {
+      const headers: Record<string, string> = {};
+      const events: DeprecatedCallEvent[] = [];
+      const interceptor = new DeprecationInterceptor(new Reflector(), {
+        onDeprecatedCall: (event) => {
+          events.push(event);
+        },
+      });
+      const context = {
+        getType: () => 'http',
+        getHandler: () => handler,
+        getClass: () => controller,
+        switchToHttp: () => ({
+          getResponse: () => ({
+            header: (name: string, value: string) => {
+              headers[name] = value;
+            },
+          }),
+          getRequest: () => ({ method: 'GET', route: { path: '/x' } }),
+        }),
+      } as unknown as ExecutionContext;
+      await firstValueFrom(interceptor.intercept(context, next));
+      return { headers, events };
+    }
+
+    @Deprecated({ deprecatedAt: '2026-07-01T00:00:00Z', sunsetAt: '2027-01-01T00:00:00Z' })
+    class OrdersV1Controller {
+      list() {
+        return [];
+      }
+    }
+    // The usual versioning pattern: the successor extends the deprecated one.
+    class OrdersV2Controller extends OrdersV1Controller {
+      override list() {
+        return [];
+      }
+    }
+    class ItemsV2Controller extends OrdersV1Controller {}
+
+    it('does not extend a class-level deprecation to a subclass that overrides the handler', async () => {
+      expect(
+        (await signalFor(OrdersV1Controller.prototype.list, OrdersV1Controller)).headers,
+      ).toMatchObject({ Sunset: 'Fri, 01 Jan 2027 00:00:00 GMT' });
+      const { headers, events } = await signalFor(
+        OrdersV2Controller.prototype.list,
+        OrdersV2Controller,
+      );
+      expect(headers).toEqual({});
+      expect(events).toEqual([]);
+    });
+
+    it('does not extend a class-level deprecation to a subclass that inherits the handler', async () => {
+      const { headers, events } = await signalFor(
+        ItemsV2Controller.prototype.list,
+        ItemsV2Controller,
+      );
+      expect(headers).toEqual({});
+      expect(events).toEqual([]);
+    });
+
+    it('applies a class-level deprecation declared on the subclass to inherited handlers', async () => {
+      class BaseController {
+        list() {
+          return [];
+        }
+      }
+      @Deprecated({ deprecatedAt: '2026-07-01T00:00:00Z' })
+      class LegacyController extends BaseController {}
+      const { headers } = await signalFor(BaseController.prototype.list, LegacyController);
+      expect(headers.Deprecation).toBe('@1782864000');
+      expect((await signalFor(BaseController.prototype.list, BaseController)).headers).toEqual({});
+    });
   });
 
   it('caches metadata per controller, so an inherited handler keeps its own', async () => {
