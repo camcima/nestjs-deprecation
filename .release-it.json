@@ -1,7 +1,8 @@
 {
   "git": {
     "commitMessage": "chore: release v${version}",
-    "tagName": "v${version}"
+    "tagName": "v${version}",
+    "requireBranch": "main"
   },
   "github": {
     "release": true
@@ -18,7 +19,6 @@
     "@release-it/conventional-changelog": {
       "infile": "CHANGELOG.md",
       "header": "# Changelog",
-      "ignoreRecommendedBump": true,
       "preset": {
         "name": "conventionalcommits",
         "types": [
