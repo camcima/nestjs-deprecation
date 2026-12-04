@@ -266,8 +266,9 @@ function toOpenApiPath(controllerPath: string, methodPath: string): string {
     joined
       // path-to-regexp v8 optional groups: "opt{/:id}" -> "opt/:id"
       .replace(/[{}]/g, '')
-      // ":id", and Express 4's constrained ":id(\\d+)" -> "{id}"
-      .replace(/:([A-Za-z0-9_]+)(\([^)]*\))?/g, '{$1}')
+      // ":id", Express 4's constrained ":id(\\d+)" and its optional/repeating
+      // modifiers ":id?", ":id+", ":id*" -> "{id}", as @nestjs/swagger documents them
+      .replace(/:([A-Za-z0-9_]+)(\([^)]*\))?[?+*]?/g, '{$1}')
       // named wildcards: "*splat" -> "{splat}"
       .replace(/\*([A-Za-z0-9_]+)/g, '{$1}')
   );
@@ -313,7 +314,10 @@ function findPathItem(
   globalPrefix: string,
   openApiPath: string,
 ): Record<string, unknown> | undefined {
-  const candidates = globalPrefix ? [`${globalPrefix}${openApiPath}`, openApiPath] : [openApiPath];
+  // Nest strips the trailing slash after prefixing, so the root route under
+  // "/api" is documented as "/api", not "/api/".
+  const prefixed = openApiPath === '/' ? globalPrefix : `${globalPrefix}${openApiPath}`;
+  const candidates = (globalPrefix ? [prefixed, openApiPath] : [openApiPath]).flatMap(spellings);
   for (const candidate of candidates) {
     const exact = document.paths[candidate];
     if (exact) return exact as Record<string, unknown>;
@@ -321,8 +325,20 @@ function findPathItem(
   if (openApiPath === '/') return undefined;
   // Last resort for prefixes the app does not report (custom versioning,
   // per-route prefixes): accept a suffix match only when it is unambiguous.
-  const matches = Object.keys(document.paths).filter((path) => path.endsWith(openApiPath));
+  const suffixes = spellings(openApiPath);
+  const matches = Object.keys(document.paths).filter((path) =>
+    suffixes.some((suffix) => path.endsWith(suffix)),
+  );
   return matches.length === 1 ? (document.paths[matches[0]] as Record<string, unknown>) : undefined;
+}
+
+/**
+ * The document keys a path can appear under. A trailing unnamed wildcard
+ * stays a literal "*" on Nest 10, while Nest 11+ rewrites it to "{*path}"
+ * (LegacyRouteConverter), which @nestjs/swagger documents as "{path}".
+ */
+function spellings(path: string): string[] {
+  return path.endsWith('/*') ? [path, `${path.slice(0, -1)}{path}`] : [path];
 }
 
 function decorateOperation(

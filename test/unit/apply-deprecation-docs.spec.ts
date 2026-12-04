@@ -41,6 +41,18 @@ describe('applyDeprecationDocs', () => {
     [':id(\\d+)', '/assets/{id}'],
     ['files/*splat', '/assets/files/{splat}'],
     ['opt{/:id}', '/assets/opt/{id}'],
+    // Express 4 modifiers (Nest 10): @nestjs/swagger documents them without
+    // the modifier.
+    [':id?', '/assets/{id}'],
+    ['many/:id+', '/assets/many/{id}'],
+    ['star/:id*', '/assets/star/{id}'],
+    [':id(\\d+)?', '/assets/{id}'],
+    // A trailing unnamed wildcard stays literal on Nest 10 and becomes
+    // "{*path}" on Nest 11+, documented as "{path}".
+    ['*', '/assets/*'],
+    ['*', '/assets/{path}'],
+    ['files/*', '/assets/files/*'],
+    ['files/*', '/assets/files/{path}'],
   ])('translates the route path %j to %j', (routePath, openApiPath) => {
     @Controller('assets')
     class AssetsController {
@@ -234,6 +246,27 @@ describe('applyDeprecationDocs', () => {
     }
     expect(document.paths['/unrelated'].get.deprecated).toBeUndefined();
   });
+
+  it.each(['api', '/api', 'api/'])(
+    'resolves the root route under the global prefix %j',
+    (prefix) => {
+      @Controller()
+      class RootController {
+        @Deprecated({ deprecatedAt: '2026-07-01T00:00:00Z' })
+        @Get()
+        index() {
+          return null;
+        }
+      }
+
+      // Nest strips the trailing slash: the root route is documented as
+      // "/api", never "/api/".
+      const document = documentWith('/api', '/api/orders');
+      applyDeprecationDocs(document, stubApp([RootController], prefix));
+      expect(document.paths['/api'].get.deprecated).toBe(true);
+      expect(document.paths['/api/orders'].get.deprecated).toBeUndefined();
+    },
+  );
 
   it('never suffix-matches the root route against another path', () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
