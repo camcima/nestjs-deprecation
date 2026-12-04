@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/camcima/nestjs-deprecation/compare/v2.0.0...v2.0.1) (2026-12-04)
+
+### Bug Fixes
+
+* **otel:** retry rebinding when a new meter provider fails to create the counter ([#25](https://github.com/camcima/nestjs-deprecation/issues/25)) ([fdc1961](https://github.com/camcima/nestjs-deprecation/commit/fdc19614c2a7ffb30886b7c1064c4a499c565ddf))
+* **swagger:** match root routes under a global prefix and legacy route syntax ([#25](https://github.com/camcima/nestjs-deprecation/issues/25)) ([256fbb8](https://github.com/camcima/nestjs-deprecation/commit/256fbb85d3a349d40e47cb89f4767466ac1c0e14))
+
 ## [2.0.0](https://github.com/camcima/nestjs-deprecation/compare/v1.2.1...v2.0.0) (2026-12-03)
 
 ### ⚠ BREAKING CHANGES
