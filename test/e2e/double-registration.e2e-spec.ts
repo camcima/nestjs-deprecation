@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import type { App } from 'supertest/types';
 import { DeprecationModule } from '../../src';
 import { OrdersController } from './app.fixture';
 
@@ -30,7 +31,9 @@ describe('duplicate DeprecationModule registration', () => {
     const app = moduleRef.createNestApplication();
     await app.init();
     try {
-      const response = await request(app.getHttpServer()).get('/orders').expect(200);
+      const response = await request(app.getHttpServer() as App)
+        .get('/orders')
+        .expect(200);
       const link = String(response.headers.link ?? '');
       expect(link.match(/rel="deprecation"/g)).toHaveLength(1);
       expect(link.match(/rel="successor-version"/g)).toHaveLength(1);

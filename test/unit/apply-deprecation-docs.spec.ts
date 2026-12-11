@@ -31,7 +31,9 @@ function stubApp(controllers: object[], globalPrefix = ''): INestApplication {
 
 function documentWith(...paths: string[]) {
   return {
-    paths: Object.fromEntries(paths.map((path) => [path, { get: {} as Record<string, unknown> }])),
+    paths: Object.fromEntries(
+      paths.map((path): [string, { get: Record<string, unknown> }] => [path, { get: {} }]),
+    ),
   };
 }
 

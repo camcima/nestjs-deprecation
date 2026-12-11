@@ -7,6 +7,9 @@ import { DeprecationModuleOptions, DeprecationOptionsFactory } from './deprecati
 export interface DeprecationModuleAsyncOptions {
   imports?: DynamicModule['imports'];
   /** Provide exactly one of useFactory, useClass, or useExisting. */
+  // `any[]` matches Nest's own FactoryProvider.useFactory; `unknown[]` would reject factories
+  // that declare typed parameters.
+  // oxlint-disable-next-line typescript/no-explicit-any
   useFactory?: (...args: any[]) => DeprecationModuleOptions | Promise<DeprecationModuleOptions>;
   inject?: FactoryProvider['inject'];
   /** Class to instantiate and ask for the options. */

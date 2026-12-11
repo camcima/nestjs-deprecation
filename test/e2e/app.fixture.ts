@@ -122,7 +122,10 @@ export class AssetsController {
 @Injectable()
 export class LinkSettingInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    context.switchToHttp().getResponse().header('Link', '</orders?page=2>; rel="next"');
+    context
+      .switchToHttp()
+      .getResponse<{ header(name: string, value: string): void }>()
+      .header('Link', '</orders?page=2>; rel="next"');
     return next.handle();
   }
 }

@@ -13,7 +13,7 @@ describe('@Deprecated', () => {
         return [];
       }
     }
-    const metadata = reflector.getAllAndOverride(DEPRECATION_METADATA_KEY, [
+    const metadata = reflector.getAllAndOverride<unknown>(DEPRECATION_METADATA_KEY, [
       OrdersController.prototype.list,
       OrdersController,
     ]);
@@ -27,7 +27,7 @@ describe('@Deprecated', () => {
         return [];
       }
     }
-    const metadata = reflector.getAllAndOverride(DEPRECATION_METADATA_KEY, [
+    const metadata = reflector.getAllAndOverride<unknown>(DEPRECATION_METADATA_KEY, [
       LegacyController.prototype.list,
       LegacyController,
     ]);
@@ -45,11 +45,11 @@ describe('@Deprecated', () => {
         return [];
       }
     }
-    const newer = reflector.getAllAndOverride(DEPRECATION_METADATA_KEY, [
+    const newer = reflector.getAllAndOverride<unknown>(DEPRECATION_METADATA_KEY, [
       MixedController.prototype.newer,
       MixedController,
     ]);
-    const older = reflector.getAllAndOverride(DEPRECATION_METADATA_KEY, [
+    const older = reflector.getAllAndOverride<unknown>(DEPRECATION_METADATA_KEY, [
       MixedController.prototype.older,
       MixedController,
     ]);
