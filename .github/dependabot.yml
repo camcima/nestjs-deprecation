@@ -26,13 +26,6 @@ updates:
       - dependency-name: '@types/node'
         update-types:
           - version-update:semver-major
-      # @opentelemetry/sdk-metrics 3.x requires @opentelemetry/api >=1.10.0
-      # <1.11.0, so an api minor has to land together with the sdk-metrics 3
-      # line. Patch updates still flow. Exit condition: lift this entry once
-      # the devDependency on @opentelemetry/api moves to ^1.10.
-      - dependency-name: '@opentelemetry/api'
-        update-types:
-          - version-update:semver-minor
       # typescript-eslint 8.x supports typescript <6.1.0 and throws on TS 7.
       # Exit condition: lift this entry when typescript-eslint supports TS 7.
       - dependency-name: 'typescript'
