@@ -26,6 +26,11 @@ updates:
       - dependency-name: '@types/node'
         update-types:
           - version-update:semver-major
+      # TypeScript 7 is held by owner decision (only nestjs-memory-microservices is on
+      # TS 7). Exit condition: lift when the owner approves moving this repo to TS 7.
+      - dependency-name: 'typescript'
+        update-types:
+          - version-update:semver-major
       # lefthook 2.2.2 was published without provenance, unlike 2.1.x-2.2.1;
       # pnpm's trustPolicy=no-downgrade rejects it as a possible package
       # takeover. Exit condition: lift this entry when a newer release ships

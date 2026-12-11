@@ -99,7 +99,7 @@ export class DeprecationInterceptor implements NestInterceptor {
    * weakly, so nothing outlives the classes it came from.
    */
   private resolveMetadata(
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- what ExecutionContext.getHandler() returns
+    // oxlint-disable-next-line typescript/no-unsafe-function-type -- what ExecutionContext.getHandler() returns
     handler: Function,
     controller: Type<unknown>,
   ): DeprecationMetadata | undefined {

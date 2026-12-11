@@ -36,11 +36,11 @@ const logger = new Logger('applyDeprecationDocs');
 
 /** Structural view of a discovered controller (avoids @nestjs/core internals in public types). */
 export interface DiscoveredController {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- supertype of Nest's InstanceWrapper['metatype']
+  // oxlint-disable-next-line typescript/no-unsafe-function-type -- supertype of Nest's InstanceWrapper['metatype']
   metatype?: Type<unknown> | Function | null;
   name?: string;
   /** The declaring module, whose RouterModule path prefixes the controller's routes. */
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- supertype of Nest's Module['metatype']
+  // oxlint-disable-next-line typescript/no-unsafe-function-type -- supertype of Nest's Module['metatype']
   host?: { metatype?: Type<unknown> | Function | null } | null;
 }
 
