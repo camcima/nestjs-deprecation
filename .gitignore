@@ -6,3 +6,4 @@ coverage/
 docs/superpowers/
 .claude/
 
+test-report.junit.xml

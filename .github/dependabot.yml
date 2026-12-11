@@ -1,44 +1,89 @@
 version: 2
+
 updates:
-  - package-ecosystem: 'npm'
-    directory: '/'
+  - package-ecosystem: npm
+    directory: /
     schedule:
-      interval: 'weekly'
+      interval: weekly
     open-pull-requests-limit: 10
+    # Wait 7 days after a release before opening an update PR, matching the
+    # pnpm minimumReleaseAge, so freshly published (possibly compromised)
+    # versions have time to be caught before we pull them in.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'chore(deps)'
+    # Every ignore entry needs a comment with the reason AND the exit condition.
     ignore:
-      # Held by maintainer (2026-10): remove this entry to resume updates
+      # Held by the maintainer (2026-10): the NestJS packages move together with
+      # the peer-compat and pack-compat matrices, so an update is a deliberate
+      # decision. Exit condition: remove this entry to resume updates.
       - dependency-name: '@nestjs/*'
-      # Held by maintainer (2026-10): major updates only; minor and patch
-      # updates flow.
+      # Majors only: @types/node majors track Node.js majors, so moving to a
+      # new one is a deliberate decision rather than a weekly bump. Minor and
+      # patch updates within the current major still flow through. Lift this
+      # entry when the repo's minimum supported Node major moves.
       - dependency-name: '@types/node'
         update-types:
-          - 'version-update:semver-major'
-      # @opentelemetry/sdk-metrics 2.x (the only OTel SDK package used here) caps
-      # its api peer at <1.10.0, while sdk-metrics 3.x requires api >=1.10.0
-      # <1.11.0. Api 1.10 has to land together with the sdk-metrics 3 major, so
-      # lift this entry when taking that update. Patch updates still flow.
-      - dependency-name: '@opentelemetry/api'
-        update-types:
-          - 'version-update:semver-minor'
+          - version-update:semver-major
       # typescript-eslint 8.x supports typescript <6.1.0 and throws on TS 7.
+      # Exit condition: lift this entry when typescript-eslint supports TS 7.
       - dependency-name: 'typescript'
         update-types:
-          - 'version-update:semver-major'
-      # Published without provenance, unlike 2.1.x-2.2.1; pnpm's
-      # trust-policy=no-downgrade rejects it as a possible package takeover.
+          - version-update:semver-major
+      # lefthook 2.2.2 was published without provenance, unlike 2.1.x-2.2.1;
+      # pnpm's trustPolicy=no-downgrade rejects it as a possible package
+      # takeover. Exit condition: lift this entry when a newer release ships
+      # with provenance again (check with pnpm install on the Dependabot PR).
       - dependency-name: 'lefthook'
         versions:
           - '2.2.2'
+    # Dependabot places a dependency in the FIRST group whose patterns match,
+    # so order matters: catch-alls stay last. Anything matching no group still
+    # gets its own PR, which is what keeps majors reviewable.
     groups:
-      production-dependencies:
-        dependency-type: 'production'
+      # Add repo-specific groups above these (for example a `nestjs` group for
+      # packages that must move as a unit).
       dev-dependencies:
-        dependency-type: 'development'
-  - package-ecosystem: 'github-actions'
-    directory: '/'
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+      production-dependencies:
+        dependency-type: production
+        update-types:
+          - minor
+          - patch
+      # Majors are intentionally left ungrouped so each lands in its own PR
+      # with its own changelog to read.
+
+  - package-ecosystem: github-actions
+    directory: /
     schedule:
-      interval: 'weekly'
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'ci(deps)'
     groups:
-      github-actions:
+      # init and analyze must always run the same version of the action; a
+      # mismatch fails the job ("Loaded a configuration file for version X,
+      # but running version Y"). Dependabot treats each subpath as its own
+      # dependency, so without this group it opens one PR per step and neither
+      # can pass CI on its own. All update types: the constraint is that the
+      # SHAs match, regardless of how far the version moved.
+      codeql:
+        patterns:
+          - 'github/codeql-action*'
+      # Remaining actions are SHA-pinned and exercised by CI on every PR, so
+      # minor and patch bumps batch safely. Majors fall through to their own
+      # PR: an action major can change inputs or runtime.
+      actions:
         patterns:
           - '*'
+        update-types:
+          - minor
+          - patch
+
+  # Add a `docker` entry here if the repo has a Dockerfile.

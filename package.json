@@ -35,7 +35,8 @@
     "./otel": {
       "types": "./dist/otel/index.d.ts",
       "default": "./dist/otel/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -50,21 +51,26 @@
   "engines": {
     "node": ">=22"
   },
-  "packageManager": "pnpm@10.34.5",
+  "packageManager": "pnpm@11.29.0",
   "scripts": {
     "build": "rm -rf dist tsconfig.build.tsbuildinfo && tsc -p tsconfig.build.json",
     "lint": "eslint \"{src,test}/**/*.ts\"",
     "format": "prettier --check 'src/**/*.ts' 'test/**/*.ts'",
+    "format:check": "prettier --check .",
     "format:fix": "prettier --write 'src/**/*.ts' 'test/**/*.ts'",
     "test": "vitest run",
     "test:unit": "vitest run test/unit",
     "test:e2e": "vitest run test/e2e",
     "test:cov": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --reporter=default --reporter=junit --outputFile=test-report.junit.xml",
     "test:pack": "bash scripts/pack-smoke.sh",
+    "verify:pack": "node scripts/verify-pack.mjs --attw-profile node16 --with @opentelemetry/api",
     "release": "release-it",
+    "release:tag": "node scripts/release-guard.mjs tag",
     "audit:deps": "pnpm audit --prod",
     "audit:secrets": "gitleaks git --no-banner --redact -v",
-    "prepublishOnly": "pnpm build"
+    "prepublishOnly": "pnpm build",
+    "prepare": "lefthook install"
   },
   "peerDependencies": {
     "@nestjs/common": "^10.0.0 || ^11.0.0 || ^12.0.0",
@@ -82,6 +88,7 @@
     }
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
     "@nestjs/common": "^12.0.3",
@@ -90,19 +97,20 @@
     "@nestjs/platform-fastify": "^12.0.3",
     "@nestjs/swagger": "^12.0.1",
     "@nestjs/testing": "^12.0.3",
-    "@opentelemetry/api": "^1.9.0",
-    "@opentelemetry/sdk-metrics": "^2.12.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
     "@release-it/conventional-changelog": "^12.0.2",
     "@swc/core": "^1.16.20",
     "@types/node": "^26.1.2",
     "@types/supertest": "^7.2.1",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.7",
     "globals": "^17.13.0",
     "lefthook": "^2.2.1",
     "prettier": "^3.9.10",
+    "publint": "^0.3.25",
     "reflect-metadata": "^0.2.2",
     "release-it": "^21.1.3",
     "rxjs": "^7.8.2",
@@ -110,6 +118,6 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "unplugin-swc": "^2.0.0",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }

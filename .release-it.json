@@ -1,24 +1,26 @@
 {
   "git": {
-    "commitMessage": "chore: release v${version}",
-    "tagName": "v${version}",
-    "requireBranch": "main"
+    "commitMessage": "chore(release): v${version}",
+    "tag": false,
+    "push": false,
+    "requireUpstream": false,
+    "requireCleanWorkingDir": true
   },
   "github": {
-    "release": true
+    "release": false
   },
   "npm": {
-    "publish": true,
-    "publishArgs": ["--access=public"]
+    "publish": false
   },
   "hooks": {
-    "before:init": ["pnpm run lint", "pnpm test"],
-    "after:bump": "pnpm run build"
+    "before:init": ["node scripts/release-guard.mjs prepare", "pnpm run lint", "pnpm test"],
+    "after:bump": ["pnpm run build", "pnpm run verify:pack"]
   },
   "plugins": {
     "@release-it/conventional-changelog": {
       "infile": "CHANGELOG.md",
       "header": "# Changelog",
+      "ignoreRecommendedBump": true,
       "preset": {
         "name": "conventionalcommits",
         "types": [

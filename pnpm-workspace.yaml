@@ -1,7 +1,29 @@
+# Standard supply-chain settings shared by the camcima libraries; the drift
+# check compares the three settings below.
+
+# Refuse package versions published less than 7 days ago (minutes), so a hijacked release has time to be caught.
+minimumReleaseAge: 10080
+
+# Refuse transitive dependencies that resolve to git or tarball URLs instead of the registry.
+blockExoticSubdeps: true
+
+# Fail installs when a package's trust evidence (provenance/publisher) is weaker than in an earlier release.
+trustPolicy: no-downgrade
+
+# Add `trustPolicyExclude` entries only with a reason (advisory or why the
+# package lacks provenance) and a date.
+
+# Lifecycle scripts are denied by default. Every entry is true/false with a reason.
 allowBuilds:
-  '@scarf/scarf': true
-  '@swc/core': true
+  # Hooks must install: `prepare` runs `lefthook install`.
   lefthook: true
+  # postinstall fetches the native binary vitest/unplugin-swc use to transform TypeScript.
+  '@swc/core': true
+  # Scarf analytics postinstall pulled in via the NestJS tooling; harmless, allowed so installs do not warn.
+  '@scarf/scarf': true
+  # The Nest 10 and 11 releases that peer-compat installs run a funding-message postinstall;
+  # not needed, and pnpm 11 fails the install on an unreviewed build script.
+  '@nestjs/core': false
 
 # Security floors for dev-only transitive dependencies. These are not published,
 # so they only protect this repo's own installs -- and `audit:deps` is --prod, so
