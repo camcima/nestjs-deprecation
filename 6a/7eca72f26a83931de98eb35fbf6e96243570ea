@@ -1,0 +1,23 @@
+.github/workflows/ci.yml
+  s_3ba5b4e6c24bc7::t_cb26d0a994c517 229-232,236-244,254
+pnpm-workspace.yaml
+  s_3ba5b4e6c24bc7::t_14a5820e5f51a9 24-26
+scripts/pack-smoke.sh
+  s_3ba5b4e6c24bc7::t_1822c108a3c4a1 11-14,37-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6a7eca72f26a83931de98eb35fbf6e96243570ea",
+  "prompts": {},
+  "sessions": {
+    "s_3ba5b4e6c24bc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "026b10e8-86f9-483c-a437-b1eb201e8c28",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
