@@ -8,6 +8,10 @@
 # ESM-only, a path the src-importing Vitest suite never exercises.
 #
 # NEST_MAJOR selects the Nest line to install (default: 12, the dev baseline).
+# CONSUMER_NODE_DIR (optional) is a directory holding the node and npm binaries
+# the throwaway consumer runs under. The build and pack steps (pnpm) keep using
+# the current node, so a consumer can be tested on a Node older than pnpm 11
+# supports (CI uses it for Node 22.12.0, the Nest 12 floor).
 set -euo pipefail
 
 nest_major=${NEST_MAJOR:-12}
@@ -30,6 +34,10 @@ pnpm run build
 pnpm pack --pack-destination "$work_dir"
 
 cd "$work_dir"
+if [ -n "${CONSUMER_NODE_DIR:-}" ]; then
+  export PATH="$CONSUMER_NODE_DIR:$PATH"
+fi
+echo "pack-smoke: consumer runs on node $(node --version)"
 npm init -y > /dev/null
 # Deliberately no --legacy-peer-deps: the peer ranges are part of what is tested.
 npm install --no-save --no-audit --no-fund \

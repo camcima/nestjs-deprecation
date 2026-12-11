@@ -226,10 +226,22 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - name: Set up Node.js ${{ matrix.node }}
+      # The consumer under test runs on matrix.node. pnpm 11 needs Node >= 22.13,
+      # so the 22.12.0 leg builds and packs on Node 24 and only the throwaway
+      # consumer (scripts/pack-smoke.sh, CONSUMER_NODE_DIR) runs on the floor.
+      - name: Set up consumer Node.js ${{ matrix.node }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+
+      - name: Locate consumer Node.js
+        id: consumer-dir
+        run: echo "dir=$(dirname "$(command -v node)")" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies
@@ -239,6 +251,7 @@ jobs:
         run: pnpm run test:pack
         env:
           NEST_MAJOR: ${{ matrix.nest }}
+          CONSUMER_NODE_DIR: ${{ steps.consumer-dir.outputs.dir }}
 
   # Installs the lowest supported @nestjs/* and @nestjs/swagger releases over the
   # dev baseline and runs the suite against them.

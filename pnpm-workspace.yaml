@@ -21,6 +21,9 @@ allowBuilds:
   '@swc/core': true
   # Scarf analytics postinstall pulled in via the NestJS tooling; harmless, allowed so installs do not warn.
   '@scarf/scarf': true
+  # The Nest 10 and 11 releases that peer-compat installs run a funding-message postinstall;
+  # not needed, and pnpm 11 fails the install on an unreviewed build script.
+  '@nestjs/core': false
 
 # Security floors for dev-only transitive dependencies. These are not published,
 # so they only protect this repo's own installs -- and `audit:deps` is --prod, so
