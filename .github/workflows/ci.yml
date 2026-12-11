@@ -166,6 +166,33 @@ jobs:
             osv-scanner.toml
             .
 
+  # CodeQL: the job fails on analysis errors; alerts appear in the Security tab and
+  # are not a merge gate. Needs security-events: write, and code scanning must be
+  # available for the repository (public, or GitHub Advanced Security).
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: '/language:javascript-typescript'
+
   # Repo-specific jobs. The standard `verify-pack` job above only packs and checks
   # the tarball; these install it next to real NestJS releases and boot an app.
 
@@ -267,7 +294,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [test, coverage-upload, verify-pack, osv-scanner, pack-compat, peer-compat]
+    needs: [test, coverage-upload, verify-pack, osv-scanner, codeql, pack-compat, peer-compat]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
