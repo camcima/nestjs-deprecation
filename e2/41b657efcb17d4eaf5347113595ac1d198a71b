@@ -1,0 +1,41 @@
+src/deprecated.decorator.ts
+  s_3ba5b4e6c24bc7::t_f97dda7a72d3f0 44
+src/deprecation.interceptor.ts
+  s_3ba5b4e6c24bc7::t_eeee77cd25e026 159-163,179-180,224
+src/deprecation.module.ts
+  s_3ba5b4e6c24bc7::t_8c19479a2e80ba 10-12
+src/swagger/apply-deprecation-docs.ts
+  s_3ba5b4e6c24bc7::t_2fb1909ace7b47 125-127,132,141-143,146-149,152-154,191-192,288
+test/e2e/app.fixture.ts
+  s_3ba5b4e6c24bc7::t_b778167d18e052 125-128
+test/e2e/double-registration.e2e-spec.ts
+  s_3ba5b4e6c24bc7::t_9ebcb4e96db8b2 5,34-36
+test/e2e/express.e2e-spec.ts
+  s_3ba5b4e6c24bc7::t_ced42b81b32640 5,39-41,51-53,59-61,67-69,75-77,86-88,93-95,109-111
+test/unit/apply-deprecation-docs.spec.ts
+  s_3ba5b4e6c24bc7::t_2bf9583ddb4d9f 34-36
+test/unit/deprecated.decorator.spec.ts
+  s_3ba5b4e6c24bc7::t_4241bb0f967eba 16,30,48,52
+test/unit/deprecation.interceptor.spec.ts
+  s_3ba5b4e6c24bc7::t_e45bc90de3b514 157,520-521
+test/unit/deprecation.metadata.spec.ts
+  s_3ba5b4e6c24bc7::t_2fdb4fdd138499 465
+test/unit/otel-listener.spec.ts
+  s_3ba5b4e6c24bc7::t_66fbf12c1f8430 39-40,76,93,110,123,147,169-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e241b657efcb17d4eaf5347113595ac1d198a71b",
+  "prompts": {},
+  "sessions": {
+    "s_3ba5b4e6c24bc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "026b10e8-86f9-483c-a437-b1eb201e8c28",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
