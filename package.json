@@ -2,25 +2,32 @@
   "name": "@camcima/nestjs-deprecation",
   "version": "2.0.2",
   "description": "NestJS library for RFC 9745 (Deprecation) and RFC 8594 (Sunset) HTTP response headers, with Swagger and OpenTelemetry integration",
+  "keywords": [
+    "api-governance",
+    "api-lifecycle",
+    "deprecation",
+    "http-headers",
+    "nestjs",
+    "rfc8594",
+    "rfc9745",
+    "sunset"
+  ],
+  "homepage": "https://github.com/camcima/nestjs-deprecation#readme",
+  "bugs": {
+    "url": "https://github.com/camcima/nestjs-deprecation/issues"
+  },
   "license": "MIT",
   "author": "Carlos Cima",
-  "publishConfig": {
-    "access": "public"
-  },
   "repository": {
     "type": "git",
     "url": "https://github.com/camcima/nestjs-deprecation.git"
   },
-  "keywords": [
-    "nestjs",
-    "deprecation",
-    "sunset",
-    "rfc9745",
-    "rfc8594",
-    "http-headers",
-    "api-governance",
-    "api-lifecycle"
+  "files": [
+    "dist",
+    "src",
+    "CHANGELOG.md"
   ],
+  "sideEffects": false,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -38,20 +45,9 @@
     },
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist",
-    "src",
-    "CHANGELOG.md"
-  ],
-  "sideEffects": false,
-  "homepage": "https://github.com/camcima/nestjs-deprecation#readme",
-  "bugs": {
-    "url": "https://github.com/camcima/nestjs-deprecation/issues"
+  "publishConfig": {
+    "access": "public"
   },
-  "engines": {
-    "node": ">=22"
-  },
-  "packageManager": "pnpm@11.29.0",
   "scripts": {
     "build": "rm -rf dist tsconfig.build.tsbuildinfo && tsc -p tsconfig.build.json",
     "lint": "tsc --noEmit && oxlint --deny-warnings",
@@ -70,21 +66,6 @@
     "audit:secrets": "gitleaks git --no-banner --redact -v",
     "prepublishOnly": "pnpm build",
     "prepare": "lefthook install"
-  },
-  "peerDependencies": {
-    "@nestjs/common": "^10.0.0 || ^11.0.0 || ^12.0.0",
-    "@nestjs/core": "^10.0.0 || ^11.0.0 || ^12.0.0",
-    "@nestjs/swagger": "^7.0.0 || ^8.0.0 || ^11.0.0 || ^12.0.0",
-    "@opentelemetry/api": ">=1.8.0",
-    "reflect-metadata": "^0.1.13 || ^0.2.0"
-  },
-  "peerDependenciesMeta": {
-    "@nestjs/swagger": {
-      "optional": true
-    },
-    "@opentelemetry/api": {
-      "optional": true
-    }
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
@@ -115,5 +96,24 @@
     "typescript": "^6.0.3",
     "unplugin-swc": "^2.0.0",
     "vitest": "^5.1.2"
-  }
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^10.0.0 || ^11.0.0 || ^12.0.0",
+    "@nestjs/core": "^10.0.0 || ^11.0.0 || ^12.0.0",
+    "@nestjs/swagger": "^7.0.0 || ^8.0.0 || ^11.0.0 || ^12.0.0",
+    "@opentelemetry/api": ">=1.8.0",
+    "reflect-metadata": "^0.1.13 || ^0.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@nestjs/swagger": {
+      "optional": true
+    },
+    "@opentelemetry/api": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.29.0"
 }
