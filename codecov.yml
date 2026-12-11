@@ -4,7 +4,7 @@ coverage:
   status:
     project:
       default:
-        target: 98% # placeholder: set from Codecov combined figure after first upload
+        target: 97% # Codecov reports 97.76% (lines and branches); rounded down
     patch: false
 
 # Only for repos that upload more than one report (for example unit and
