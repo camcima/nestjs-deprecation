@@ -462,7 +462,7 @@ describe('buildDeprecationMetadata', () => {
       },
     };
     const metadata = buildDeprecationMetadata(
-      { deprecatedAt: '2026-07-01', links: [entry as never] },
+      { deprecatedAt: '2026-07-01', links: [entry] },
       WHERE,
     );
     expect(metadata.linkHeader).toBe('</x>; rel="help"');

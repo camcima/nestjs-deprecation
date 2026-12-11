@@ -102,7 +102,8 @@ export function buildDeprecationMetadata(
  */
 export function ownClassMetadata(controller: object): DeprecationMetadata | undefined {
   return Reflect.getOwnMetadata(DEPRECATION_METADATA_KEY, controller) as
-    DeprecationMetadata | undefined;
+    | DeprecationMetadata
+    | undefined;
 }
 
 /**

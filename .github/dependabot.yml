@@ -26,8 +26,8 @@ updates:
       - dependency-name: '@types/node'
         update-types:
           - version-update:semver-major
-      # typescript-eslint 8.x supports typescript <6.1.0 and throws on TS 7.
-      # Exit condition: lift this entry when typescript-eslint supports TS 7.
+      # TypeScript 7 is held by owner decision (only nestjs-memory-microservices is on
+      # TS 7). Exit condition: lift when the owner approves moving this repo to TS 7.
       - dependency-name: 'typescript'
         update-types:
           - version-update:semver-major
@@ -44,6 +44,16 @@ updates:
     groups:
       # Add repo-specific groups above these (for example a `nestjs` group for
       # packages that must move as a unit).
+      # The Oxc tools move together: oxlint has a peer range on oxlint-tsgolint,
+      # and oxfmt is pre-1.0, so a minor can reformat code. All update types,
+      # in one PR; if it reformats, commit `pnpm format` on that PR and copy
+      # the new versions to camcima/lib-standards so every repo stays on the
+      # same pins.
+      oxc:
+        patterns:
+          - oxlint
+          - oxlint-tsgolint
+          - oxfmt
       dev-dependencies:
         dependency-type: development
         update-types:

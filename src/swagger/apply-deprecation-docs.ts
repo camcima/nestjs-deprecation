@@ -36,11 +36,11 @@ const logger = new Logger('applyDeprecationDocs');
 
 /** Structural view of a discovered controller (avoids @nestjs/core internals in public types). */
 export interface DiscoveredController {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- supertype of Nest's InstanceWrapper['metatype']
+  // oxlint-disable-next-line typescript/no-unsafe-function-type -- supertype of Nest's InstanceWrapper['metatype']
   metatype?: Type<unknown> | Function | null;
   name?: string;
   /** The declaring module, whose RouterModule path prefixes the controller's routes. */
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- supertype of Nest's Module['metatype']
+  // oxlint-disable-next-line typescript/no-unsafe-function-type -- supertype of Nest's Module['metatype']
   host?: { metatype?: Type<unknown> | Function | null } | null;
 }
 
@@ -122,12 +122,14 @@ export function applyDeprecationDocs<TDocument extends DeprecationDocumentLike>(
     if (options?.filter && !options.filter(controller)) continue;
 
     const classMetadata = ownClassMetadata(metatype);
-    const controllerPaths = toPathArray(Reflect.getMetadata(PATH_METADATA, metatype));
+    const controllerPaths = toPathArray(
+      Reflect.getMetadata(PATH_METADATA, metatype) as string | string[] | undefined,
+    );
     const modulePath = resolveModulePath(controller, applicationId);
     const controllerVersion: unknown = uriVersioning
       ? (Reflect.getMetadata(VERSION_METADATA, metatype) ?? uriVersioning.defaultVersion)
       : undefined;
-    const prototype: object | undefined = metatype.prototype;
+    const prototype = metatype.prototype as object | undefined;
     if (!prototype) continue;
 
     // getAllMethodNames walks the prototype chain, so handlers inherited from
@@ -136,14 +138,20 @@ export function applyDeprecationDocs<TDocument extends DeprecationDocumentLike>(
       const handler = findHandler(prototype, methodName);
       if (!handler) continue;
 
-      const requestMethod: number | undefined = Reflect.getMetadata(METHOD_METADATA, handler);
+      const requestMethod = Reflect.getMetadata(METHOD_METADATA, handler) as
+        | RequestMethod
+        | undefined;
       if (requestMethod === undefined) continue; // not a routed handler
 
-      const metadata: DeprecationMetadata | undefined =
-        Reflect.getMetadata(DEPRECATION_METADATA_KEY, handler) ?? classMetadata;
+      const metadata =
+        (Reflect.getMetadata(DEPRECATION_METADATA_KEY, handler) as
+          | DeprecationMetadata
+          | undefined) ?? classMetadata;
       if (!metadata) continue;
 
-      const methodPaths = toPathArray(Reflect.getMetadata(PATH_METADATA, handler));
+      const methodPaths = toPathArray(
+        Reflect.getMetadata(PATH_METADATA, handler) as string | string[] | undefined,
+      );
       // Without these segments a versioned route resolves to the unversioned
       // path, which is an exact match for a different, version-neutral route.
       const versionSegments = uriVersioning
@@ -180,7 +188,8 @@ function findHandler(prototype: object, name: string): object | undefined {
     current = Object.getPrototypeOf(current) as object | null
   ) {
     const descriptor = Object.getOwnPropertyDescriptor(current, name);
-    if (descriptor) return typeof descriptor.value === 'function' ? descriptor.value : undefined;
+    if (descriptor)
+      return typeof descriptor.value === 'function' ? (descriptor.value as object) : undefined;
   }
   return undefined;
 }
@@ -276,7 +285,7 @@ function decorateDocumentPath(
   document: DeprecationDocumentLike,
   globalPrefix: string,
   openApiPath: string,
-  requestMethod: number,
+  requestMethod: RequestMethod,
   metadata: DeprecationMetadata,
   where: string,
   xSunset: boolean,

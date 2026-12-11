@@ -154,7 +154,7 @@ describe('DeprecationInterceptor', () => {
 
   it('swallows header-write errors and still completes the request', async () => {
     const { interceptor, context } = createHarness(OrdersController.prototype.list);
-    const broken = context.switchToHttp().getResponse() as { header: unknown };
+    const broken = context.switchToHttp().getResponse<{ header: unknown }>();
     broken.header = () => {
       throw new Error('headers already sent');
     };
@@ -517,6 +517,8 @@ describe('DeprecationInterceptor', () => {
       try {
         const unhandled = await collectUnhandled(async () => {
           const { interceptor, context } = createHarness(OrdersController.prototype.list, {
+            // A deliberately non-Error rejection value, which is what this test covers.
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors
             onDeprecatedCall: () => Promise.reject(Object.create(null)),
           });
           await expect(firstValueFrom(interceptor.intercept(context, next))).resolves.toBe('ok');

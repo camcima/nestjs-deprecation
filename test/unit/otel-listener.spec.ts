@@ -36,8 +36,8 @@ describe('createOtelDeprecationListener', () => {
     const meterProvider = new MeterProvider({ readers: [reader] });
 
     const listener = createOtelDeprecationListener({ meterProvider });
-    listener(makeEvent());
-    listener(makeEvent({ isPastSunset: true }));
+    void listener(makeEvent());
+    void listener(makeEvent({ isPastSunset: true }));
 
     await reader.forceFlush();
     const [resourceMetrics] = exporter.getMetrics();
@@ -73,7 +73,7 @@ describe('createOtelDeprecationListener', () => {
     metrics.setGlobalMeterProvider(meterProvider);
 
     try {
-      listener(makeEvent());
+      void listener(makeEvent());
       await reader.forceFlush();
       const metric = (exporter.getMetrics()[0]?.scopeMetrics ?? [])
         .flatMap((s) => s.metrics)
@@ -90,7 +90,7 @@ describe('createOtelDeprecationListener', () => {
     // listener must not keep writing to the no-op counter forever.
     metrics.disable();
     const listener = createOtelDeprecationListener();
-    listener(makeEvent());
+    void listener(makeEvent());
 
     const add = vi.fn();
     let ready = false;
@@ -107,7 +107,7 @@ describe('createOtelDeprecationListener', () => {
 
     try {
       expect(() => listener(makeEvent())).toThrow('provider not ready');
-      listener(makeEvent());
+      void listener(makeEvent());
       expect(add).toHaveBeenCalledTimes(1);
     } finally {
       metrics.disable();
@@ -120,7 +120,7 @@ describe('createOtelDeprecationListener', () => {
     const meterProvider = new MeterProvider({ readers: [reader] });
 
     const listener = createOtelDeprecationListener({ meterProvider });
-    listener(
+    void listener(
       makeEvent({
         metadata: { deprecationHeader: '@1782864000', deprecatedAtIso: '2026-07-01T00:00:00.000Z' },
       }),
@@ -144,7 +144,7 @@ describe('createOtelDeprecationListener', () => {
       });
       const meterProvider = new MeterProvider({ readers: [reader] });
       const listener = createOtelDeprecationListener({ meterProvider });
-      for (const method of methods) listener(makeEvent({ method }));
+      for (const method of methods) void listener(makeEvent({ method }));
       await reader.forceFlush();
       const metric = exporter
         .getMetrics()[0]
@@ -166,6 +166,8 @@ describe('createOtelDeprecationListener', () => {
         'PUT',
         'TRACE',
       ];
+      // Plain strings: the default code-unit order is what both sides need.
+      // oxlint-disable-next-line typescript/require-array-sort-compare
       expect((await recordedMethods(known)).sort()).toEqual([...known].sort());
     });
 

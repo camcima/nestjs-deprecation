@@ -99,7 +99,7 @@ export class DeprecationInterceptor implements NestInterceptor {
    * weakly, so nothing outlives the classes it came from.
    */
   private resolveMetadata(
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- what ExecutionContext.getHandler() returns
+    // oxlint-disable-next-line typescript/no-unsafe-function-type -- what ExecutionContext.getHandler() returns
     handler: Function,
     controller: Type<unknown>,
   ): DeprecationMetadata | undefined {
@@ -156,10 +156,11 @@ export class DeprecationInterceptor implements NestInterceptor {
       }
       if (metadata.linkHeader !== undefined) {
         const existing = response.getHeader?.('Link');
-        response.header(
-          'Link',
-          existing ? `${String(existing)}, ${metadata.linkHeader}` : metadata.linkHeader,
-        );
+        // The adapter returns whatever it stored (a string, or an array of them), and
+        // String() is the intended way to join it.
+        // oxlint-disable-next-line typescript/no-base-to-string
+        const previous = existing ? `${String(existing)}, ${metadata.linkHeader}` : undefined;
+        response.header('Link', previous ?? metadata.linkHeader);
       }
     } catch (error) {
       this.warnOnce('headers', `Failed to write deprecation headers: ${safeString(error)}`);
@@ -175,6 +176,8 @@ export class DeprecationInterceptor implements NestInterceptor {
     if (!listener) return;
     try {
       const result: unknown = listener({
+        // `method` is typed unknown because adapters differ; String() is the intended coercion.
+        // oxlint-disable-next-line typescript/no-base-to-string
         method: String(request.method ?? 'UNKNOWN'),
         route: resolveRoutePattern(request),
         controllerName: context.getClass().name,
@@ -218,7 +221,7 @@ export function validateModuleOptions(options: unknown): DeprecationModuleOption
       `[nestjs-deprecation] DeprecationModule "onDeprecatedCall" must be a function.`,
     );
   }
-  return options as DeprecationModuleOptions;
+  return options;
 }
 
 /** The route-pattern fields this library reads, across adapters. */

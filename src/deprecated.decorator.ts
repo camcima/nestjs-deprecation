@@ -41,7 +41,7 @@ export function Deprecated(options: DeprecatedOptions): MethodDecorator & ClassD
       Reflect.defineMetadata(
         DEPRECATION_METADATA_KEY,
         buildDeprecationMetadata(options, where),
-        descriptor.value as object,
+        descriptor.value,
       );
       return descriptor;
     }
