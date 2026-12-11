@@ -26,11 +26,6 @@ updates:
       - dependency-name: '@types/node'
         update-types:
           - version-update:semver-major
-      # typescript-eslint 8.x supports typescript <6.1.0 and throws on TS 7.
-      # Exit condition: lift this entry when typescript-eslint supports TS 7.
-      - dependency-name: 'typescript'
-        update-types:
-          - version-update:semver-major
       # lefthook 2.2.2 was published without provenance, unlike 2.1.x-2.2.1;
       # pnpm's trustPolicy=no-downgrade rejects it as a possible package
       # takeover. Exit condition: lift this entry when a newer release ships
@@ -44,6 +39,16 @@ updates:
     groups:
       # Add repo-specific groups above these (for example a `nestjs` group for
       # packages that must move as a unit).
+      # The Oxc tools move together: oxlint has a peer range on oxlint-tsgolint,
+      # and oxfmt is pre-1.0, so a minor can reformat code. All update types,
+      # in one PR; if it reformats, commit `pnpm format` on that PR and copy
+      # the new versions to camcima/lib-standards so every repo stays on the
+      # same pins.
+      oxc:
+        patterns:
+          - oxlint
+          - oxlint-tsgolint
+          - oxfmt
       dev-dependencies:
         dependency-type: development
         update-types:
