@@ -60,6 +60,30 @@ describe('DeprecationModule', () => {
     );
   });
 
+  describe('rejects unknown options', () => {
+    // A misspelled onDeprecatedCall would otherwise disable telemetry silently.
+    const misspelled = { onDeprecatedCal: () => undefined, enabld: true } as never;
+    const expected = /unknown options "onDeprecatedCal", "enabld".*"enabled".*"onDeprecatedCall"/;
+
+    it('from forRoot, when the module is defined', () => {
+      expect(() => DeprecationModule.forRoot(misspelled)).toThrow(expected);
+    });
+
+    it('from a forRootAsync factory, when the app boots', async () => {
+      await expect(
+        Test.createTestingModule({
+          imports: [DeprecationModule.forRootAsync({ useFactory: () => misspelled })],
+        }).compile(),
+      ).rejects.toThrow(expected);
+    });
+
+    it('but accepts known options set to undefined', () => {
+      expect(() =>
+        DeprecationModule.forRoot({ enabled: undefined, onDeprecatedCall: undefined }),
+      ).not.toThrow();
+    });
+  });
+
   it('forRootAsync resolves options from a useClass options factory', async () => {
     class DeprecationConfig implements DeprecationOptionsFactory {
       createDeprecationOptions(): DeprecationModuleOptions {

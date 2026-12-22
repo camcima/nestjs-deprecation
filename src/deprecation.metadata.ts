@@ -1,3 +1,4 @@
+import { assertKnownOptions } from './assert-known-options';
 import {
   buildLinkHeaderValue,
   LinkRelation,
@@ -6,6 +7,17 @@ import {
 } from './header-values';
 import { DEPRECATION_METADATA_KEY } from './deprecation.constants';
 import { DeprecatedOptions, DeprecationMetadata } from './deprecation.interfaces';
+
+const KNOWN_OPTIONS: Record<keyof DeprecatedOptions, true> = {
+  deprecatedAt: true,
+  sunsetAt: true,
+  link: true,
+  successor: true,
+  links: true,
+  note: true,
+};
+
+const KNOWN_LINK_OPTIONS: Record<keyof LinkRelation, true> = { rel: true, href: true, type: true };
 
 /**
  * Validates DeprecatedOptions and precomputes the frozen wire values.
@@ -21,6 +33,7 @@ export function buildDeprecationMetadata(
   // be able to slip past validation.
   const { deprecatedAt: rawDeprecatedAt, sunsetAt: rawSunsetAt, link, successor, note } = options;
   const customLinks: unknown = options.links;
+  assertKnownOptions<DeprecatedOptions>(options, KNOWN_OPTIONS, `${where}:`);
 
   const deprecatedAt = parseDateOption(rawDeprecatedAt, 'deprecatedAt', where);
   const sunsetAt =
@@ -53,6 +66,7 @@ export function buildDeprecationMetadata(
     if (typeof custom !== 'object' || custom === null) {
       throw new Error(`[nestjs-deprecation] ${where}: "links[${index}]" must be an object.`);
     }
+    assertKnownOptions<LinkRelation>(custom, KNOWN_LINK_OPTIONS, `${where}: "links[${index}]" has`);
     const { rel, href, type } = custom as Record<string, unknown>;
     if (typeof rel !== 'string' || rel.length === 0) {
       throw new Error(
@@ -299,6 +313,13 @@ function assertHref(href: unknown, option: string, where: string): string {
     if (protocol !== 'http:' && protocol !== 'https:') {
       throw new Error(
         `[nestjs-deprecation] ${where}: "${option}" must be an http(s) URL or an absolute path, got scheme: ${protocol}`,
+      );
+    }
+    // new URL() repairs "http:/v2/orders" to host "v2", but the value is sent
+    // as written, where it is most likely a mistyped path.
+    if (!/^https?:\/\/[^/]/i.test(href)) {
+      throw new Error(
+        `[nestjs-deprecation] ${where}: "${option}" must start with "http://" or "https://" followed by a host, or be an absolute path, got: ${href}`,
       );
     }
   }

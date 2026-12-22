@@ -427,6 +427,45 @@ describe('buildDeprecationMetadata', () => {
     expect(metadata.sunsetHeader).toBe('Fri, 31 Dec 9999 23:59:59 GMT');
   });
 
+  // A misspelled sunsetAt would otherwise leave the sunset date unannounced.
+  it('rejects unknown options, naming them and the accepted ones', () => {
+    const options = { deprecatedAt: '2026-07-01T00:00:00Z', sunsetsAt: '2027-01-01', nte: 'x' };
+    expect(() => buildDeprecationMetadata(options, 'OrdersController.list')).toThrow(
+      /OrdersController\.list: unknown options "sunsetsAt", "nte"\. Accepted options: "deprecatedAt", "sunsetAt", "link", "successor", "links", "note"\./,
+    );
+  });
+
+  it('rejects unknown options in a links entry', () => {
+    const entry = { rel: 'alternate', href: '/v2', tpye: 'text/html' };
+    expect(() =>
+      buildDeprecationMetadata({ deprecatedAt: '2026-07-01T00:00:00Z', links: [entry] }, 'T'),
+    ).toThrow(
+      /T: "links\[0\]" has unknown option "tpye"\. Accepted options: "rel", "href", "type"\./,
+    );
+  });
+
+  // new URL() repairs each of these to an absolute URL, but they are sent as
+  // written, and clients resolve them differently ("http:/v2/orders" names host "v2").
+  it.each([
+    'http:foo',
+    'http:/v2/orders',
+    'https:/x.example',
+    'HTTPS:/x.example',
+    'https:///x.example',
+  ])('rejects %s, whose scheme is not followed by "//" and a host', (href) => {
+    const deprecatedAt = '2026-07-01T00:00:00Z';
+    const expected = 'must start with "http://" or "https://" followed by a host';
+    expect(() => buildDeprecationMetadata({ deprecatedAt, link: href }, 'T')).toThrow(
+      `"link" ${expected}`,
+    );
+    expect(() => buildDeprecationMetadata({ deprecatedAt, successor: href }, 'T')).toThrow(
+      `"successor" ${expected}`,
+    );
+    expect(() =>
+      buildDeprecationMetadata({ deprecatedAt, links: [{ rel: 'alternate', href }] }, 'T'),
+    ).toThrow(`"links[0].href" ${expected}`);
+  });
+
   it('accepts http and https URLs in every link option', () => {
     const metadata = buildDeprecationMetadata(
       {

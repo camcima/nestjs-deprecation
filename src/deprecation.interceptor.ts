@@ -11,6 +11,7 @@ import {
 import { SSE_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
+import { assertKnownOptions } from './assert-known-options';
 import { DEPRECATION_METADATA_KEY, DEPRECATION_MODULE_OPTIONS } from './deprecation.constants';
 import { DeprecationMetadata, DeprecationModuleOptions } from './deprecation.interfaces';
 import { ownClassMetadata } from './deprecation.metadata';
@@ -226,10 +227,16 @@ export class DeprecationInterceptor implements NestInterceptor {
   }
 }
 
+const KNOWN_OPTIONS: Record<keyof DeprecationModuleOptions, true> = {
+  enabled: true,
+  onDeprecatedCall: true,
+};
+
 /**
- * Fail closed at boot: a misconfigured module (e.g. a forRootAsync factory
- * returning null) must be a DI instantiation error, not a silent per-request
- * disablement of deprecation signalling.
+ * Fail closed at boot: a misconfigured module (e.g. a misspelled
+ * "onDeprecatedCall" in untyped config, or a forRootAsync factory returning
+ * null) must be an error at startup, not a silent per-request disablement of
+ * deprecation signalling.
  */
 export function validateModuleOptions(options: unknown): DeprecationModuleOptions {
   if (options === undefined) return {};
@@ -239,6 +246,7 @@ export function validateModuleOptions(options: unknown): DeprecationModuleOption
       `[nestjs-deprecation] DeprecationModule options must be an object, got: ${got}. Check your forRoot()/forRootAsync() configuration.`,
     );
   }
+  assertKnownOptions<DeprecationModuleOptions>(options, KNOWN_OPTIONS, 'DeprecationModule:');
   const { enabled, onDeprecatedCall } = options as DeprecationModuleOptions;
   if (enabled !== undefined && typeof enabled !== 'boolean') {
     throw new Error(`[nestjs-deprecation] DeprecationModule "enabled" must be a boolean.`);
