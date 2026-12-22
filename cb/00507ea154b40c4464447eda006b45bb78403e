@@ -1,0 +1,28 @@
+tsconfig.build.json
+  s_e63fba6b2fb987::t_14b2916cab7014 7-8
+package.json
+  s_e63fba6b2fb987::t_e7f8206f4bbc4a 105-106
+pnpm-workspace.yaml
+  s_e63fba6b2fb987::t_c2c69829687e97 31
+  s_e63fba6b2fb987::t_d0e2d1e26fa42e 50-54
+.github/workflows/release.yml
+  s_e63fba6b2fb987::t_fad707a6aeb480 77
+pnpm-lock.yaml
+  s_e63fba6b2fb987::t_3a5e6fbf58813e 14-15,101,104,610-611,907-908,913-914,919-920,925-926,931-932,937-938,943-944,950-951,957-958,964-965,971-972,978-979,985-986,991-992,996-997,1002-1003,1195,2205-2210,2372-2373,2494-2495,2784,2827-2828,2833,2886,3498,3653,3658,3661,3664,3667,3670,3673,3676,3679,3682,3685,3688,3691,3694,3697,3699,3702,3705,3727,3847,3855,3862,4355,4791-4793,5000,5132,5134,5137-5152,5429,5434,5447,5453-5454,5466,5470-5471,5477,5479,5482,5493
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cb00507ea154b40c4464447eda006b45bb78403e",
+  "prompts": {},
+  "sessions": {
+    "s_e63fba6b2fb987": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "68e67e42-4b0c-447b-81ae-785264b5f80d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
