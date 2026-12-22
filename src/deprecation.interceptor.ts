@@ -8,6 +8,7 @@ import {
   Optional,
   Type,
 } from '@nestjs/common';
+import { SSE_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { DEPRECATION_METADATA_KEY, DEPRECATION_MODULE_OPTIONS } from './deprecation.constants';
@@ -20,6 +21,10 @@ import { ownClassMetadata } from './deprecation.metadata';
  */
 const SIGNALLED = Symbol.for('camcima:nestjs-deprecation:signalled');
 
+/** Failure logging: at most this many distinct messages per category per window. */
+const MAX_WARNINGS_PER_WINDOW = 5;
+const WARNING_WINDOW_MS = 60_000;
+
 @Injectable()
 export class DeprecationInterceptor implements NestInterceptor {
   private readonly logger = new Logger(DeprecationInterceptor.name);
@@ -28,8 +33,8 @@ export class DeprecationInterceptor implements NestInterceptor {
     object,
     WeakMap<object, DeprecationMetadata | null>
   >();
-  /** Last warning emitted per category, to suppress per-request repeats. */
-  private readonly lastWarning = new Map<string, string>();
+  /** Warnings emitted per category in the current window, to suppress repeats. */
+  private readonly recentWarnings = new Map<string, { since: number; messages: Set<string> }>();
 
   constructor(
     private readonly reflector: Reflector,
@@ -65,15 +70,17 @@ export class DeprecationInterceptor implements NestInterceptor {
     if (this.claimRequest(request)) return;
     // Write BEFORE next.handle() so headers survive thrown exceptions and
     // are flushed with the first byte of streaming responses.
-    this.writeHeaders(http.getResponse(), metadata);
+    const isSse = Reflect.getMetadata(SSE_METADATA, context.getHandler()) === true;
+    this.writeHeaders(http.getResponse(), metadata, isSse);
     this.notify(context, request, metadata);
   }
 
   /**
    * These failures are per-request, so a permanently broken listener or a
    * response that is always already sent would otherwise log at full request
-   * rate. Repeats of the same message are dropped; a message that changes
-   * still surfaces, so a new fault is never hidden behind an old one.
+   * rate. Within a window each distinct message is logged once, up to a cap,
+   * since a message may embed per-request data. A fault that persists or
+   * comes back is logged again in a later window.
    *
    * Never throws: Nest's Logger forwards to the app's own LoggerService
    * without a try/catch, and this runs on the request path and inside a
@@ -81,8 +88,14 @@ export class DeprecationInterceptor implements NestInterceptor {
    * surface as an unhandled rejection.
    */
   private warnOnce(category: string, message: string): void {
-    if (this.lastWarning.get(category) === message) return;
-    this.lastWarning.set(category, message);
+    const now = Date.now();
+    let recent = this.recentWarnings.get(category);
+    if (recent === undefined || now - recent.since >= WARNING_WINDOW_MS) {
+      recent = { since: now, messages: new Set() };
+      this.recentWarnings.set(category, recent);
+    }
+    if (recent.messages.has(message) || recent.messages.size >= MAX_WARNINGS_PER_WINDOW) return;
+    recent.messages.add(message);
     try {
       this.logger.warn(message);
     } catch {
@@ -146,13 +159,24 @@ export class DeprecationInterceptor implements NestInterceptor {
     response: {
       header: (name: string, value: string) => unknown;
       getHeader?: (name: string) => unknown;
+      /** Fastify only: the underlying Node response. */
+      raw?: { setHeader: (name: string, value: string) => unknown };
     },
     metadata: DeprecationMetadata,
+    isSse: boolean,
   ): void {
     try {
-      response.header('Deprecation', metadata.deprecationHeader);
+      // For @Sse() routes Nest copies the reply's headers before interceptors
+      // run and streams to the raw response, so on Fastify a header set on the
+      // reply alone is never sent.
+      const raw = isSse ? response.raw : undefined;
+      const write = (name: string, value: string): void => {
+        response.header(name, value);
+        raw?.setHeader(name, value);
+      };
+      write('Deprecation', metadata.deprecationHeader);
       if (metadata.sunsetHeader !== undefined) {
-        response.header('Sunset', metadata.sunsetHeader);
+        write('Sunset', metadata.sunsetHeader);
       }
       if (metadata.linkHeader !== undefined) {
         const existing = response.getHeader?.('Link');
@@ -160,7 +184,7 @@ export class DeprecationInterceptor implements NestInterceptor {
         // String() is the intended way to join it.
         // oxlint-disable-next-line typescript/no-base-to-string
         const previous = existing ? `${String(existing)}, ${metadata.linkHeader}` : undefined;
-        response.header('Link', previous ?? metadata.linkHeader);
+        write('Link', previous ?? metadata.linkHeader);
       }
     } catch (error) {
       this.warnOnce('headers', `Failed to write deprecation headers: ${safeString(error)}`);
@@ -175,16 +199,19 @@ export class DeprecationInterceptor implements NestInterceptor {
     const listener = this.options.onDeprecatedCall;
     if (!listener) return;
     try {
-      const result: unknown = listener({
-        // `method` is typed unknown because adapters differ; String() is the intended coercion.
-        // oxlint-disable-next-line typescript/no-base-to-string
-        method: String(request.method ?? 'UNKNOWN'),
-        route: resolveRoutePattern(request),
-        controllerName: context.getClass().name,
-        handlerName: context.getHandler().name,
-        metadata,
-        isPastSunset: metadata.sunsetEpochMs !== undefined && Date.now() > metadata.sunsetEpochMs,
-      });
+      const result: unknown = listener(
+        {
+          // `method` is typed unknown because adapters differ; String() is the intended coercion.
+          // oxlint-disable-next-line typescript/no-base-to-string
+          method: String(request.method ?? 'UNKNOWN'),
+          route: resolveRoutePattern(request),
+          controllerName: context.getClass().name,
+          handlerName: context.getHandler().name,
+          metadata,
+          isPastSunset: metadata.sunsetEpochMs !== undefined && Date.now() > metadata.sunsetEpochMs,
+        },
+        context,
+      );
       if (isThenable(result)) {
         result.then(undefined, (error) => {
           this.warnOnce(

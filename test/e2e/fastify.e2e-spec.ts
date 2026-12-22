@@ -1,8 +1,9 @@
 import 'reflect-metadata';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
+import request from 'supertest';
 import { DeprecatedCallEvent } from '../../src';
-import { createAppModule, linkSettingProvider } from './app.fixture';
+import { createAppModule, linkSettingProvider, SSE_HEADERS_REACHABLE } from './app.fixture';
 
 describe('Fastify e2e', () => {
   let app: NestFastifyApplication;
@@ -66,6 +67,17 @@ describe('Fastify e2e', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['deprecation']).toBe('@1782864000');
     expect(res.body).toBe('chunk-1chunk-2');
+  });
+
+  it.runIf(SSE_HEADERS_REACHABLE)('emits headers on server-sent event streams', async () => {
+    // Over a real socket: inject() fakes one that SSE cannot run on.
+    const res = await request(app.getHttpServer()).get('/orders/events');
+    expect(res.headers['deprecation']).toBe('@1782864000');
+    expect(res.headers['sunset']).toBe('Fri, 01 Jan 2027 00:00:00 GMT');
+    expect(String(res.headers['link'])).toBe(
+      '</orders?page=2>; rel="next", </v2/events>; rel="successor-version"',
+    );
+    expect(res.text).toContain('data: tick');
   });
 
   it('applies class-level deprecation to all handlers', async () => {

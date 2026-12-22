@@ -1,3 +1,4 @@
+import type { ExecutionContext } from '@nestjs/common';
 import { metrics } from '@opentelemetry/api';
 import {
   AggregationTemporality,
@@ -57,6 +58,30 @@ describe('createOtelDeprecationListener', () => {
     expect(attributeSets).toContainEqual(
       expect.objectContaining({ 'deprecation.past_sunset': true }),
     );
+    await meterProvider.shutdown();
+  });
+
+  it('adds custom attributes without letting them replace the built-in ones', async () => {
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+    const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 3600_000 });
+    const meterProvider = new MeterProvider({ readers: [reader] });
+    const context = { tenant: 'acme' } as unknown as ExecutionContext;
+
+    const listener = createOtelDeprecationListener({
+      meterProvider,
+      attributes: (_event, ctx) => ({
+        'app.tenant': (ctx as unknown as { tenant: string }).tenant,
+        'http.route': 'overridden',
+      }),
+    });
+    void listener(makeEvent(), context);
+
+    await reader.forceFlush();
+    const [metric] = exporter.getMetrics()[0].scopeMetrics.flatMap((s) => s.metrics);
+    expect(metric.dataPoints[0].attributes).toMatchObject({
+      'app.tenant': 'acme',
+      'http.route': '/orders/:id',
+    });
     await meterProvider.shutdown();
   });
 
