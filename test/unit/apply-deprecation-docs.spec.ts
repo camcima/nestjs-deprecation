@@ -49,6 +49,7 @@ describe('applyDeprecationDocs', () => {
     ['many/:id+', '/assets/many/{id}'],
     ['star/:id*', '/assets/star/{id}'],
     [':id(\\d+)?', '/assets/{id}'],
+    [':id((a|b)c)', '/assets/{id}'],
     // A trailing unnamed wildcard stays literal on Nest 10 and becomes
     // "{*path}" on Nest 11+, documented as "{path}".
     ['*', '/assets/*'],
@@ -129,6 +130,37 @@ describe('applyDeprecationDocs', () => {
     const document = documentWith('/v1/orders');
     applyDeprecationDocs(document, app);
     expect(document.paths['/v1/orders'].get.deprecated).toBe(true);
+  });
+
+  it('translates route parameters in the global prefix', () => {
+    @Controller('orders')
+    class OrdersController {
+      @Deprecated({ deprecatedAt: '2026-07-01T00:00:00Z' })
+      @Get()
+      list() {
+        return null;
+      }
+    }
+
+    // Both paths end in "/orders", so only an exact match can resolve.
+    const document = documentWith('/{tenant}/orders', '/{tenant}/internal/orders');
+    applyDeprecationDocs(document, stubApp([OrdersController], ':tenant'));
+    expect(document.paths['/{tenant}/orders'].get.deprecated).toBe(true);
+  });
+
+  it('words a future deprecation as upcoming', () => {
+    @Controller('orders')
+    class OrdersController {
+      @Deprecated({ deprecatedAt: '2099-01-01' })
+      @Get()
+      list() {
+        return null;
+      }
+    }
+
+    const document = documentWith('/orders');
+    applyDeprecationDocs(document, stubApp([OrdersController]));
+    expect(document.paths['/orders'].get.description).toBe('**Deprecated** from 2099-01-01.');
   });
 
   it('marks every documented method of an @All() route', () => {

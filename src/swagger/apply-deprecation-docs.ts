@@ -19,9 +19,8 @@ import {
   MetadataScanner,
   ModulesContainer,
 } from '@nestjs/core';
-import { DEPRECATION_METADATA_KEY } from '../deprecation.constants';
 import { DeprecationMetadata } from '../deprecation.interfaces';
-import { ownClassMetadata } from '../deprecation.metadata';
+import { getDeprecationMetadata } from '../deprecation.metadata';
 
 /**
  * Path-item keys a route can occupy, derived from Nest's own enum so that
@@ -31,6 +30,10 @@ import { ownClassMetadata } from '../deprecation.metadata';
 const ROUTE_METHOD_KEYS: readonly string[] = Object.keys(RequestMethod)
   .filter((key) => Number.isNaN(Number(key)) && key !== 'ALL')
   .map((key) => key.toLowerCase());
+
+/** Set by @ApiExcludeEndpoint() / @ApiExcludeController(); literal, as @nestjs/swagger does not export them. */
+const API_EXCLUDE_ENDPOINT = 'swagger/apiExcludeEndpoint';
+const API_EXCLUDE_CONTROLLER = 'swagger/apiExcludeController';
 
 const logger = new Logger('applyDeprecationDocs');
 
@@ -93,8 +96,10 @@ interface OperationObjectLike {
  * Requires DiscoveryModule from @nestjs/core in your application module.
  * Routes are matched by recomputing the Nest route path the way Nest's router
  * does: global prefix, URI version, RouterModule path, controller path,
- * handler path. Anything else (e.g. custom versioning) falls back to a unique
- * suffix match, and unmatchable handlers are skipped with a warning.
+ * handler path. Anything else falls back to a unique suffix match among the
+ * operations no other handler accounts for, and unmatchable handlers are
+ * skipped with a warning. So are operations several handlers share, as under
+ * header versioning, unless all of them carry the same deprecation.
  */
 export function applyDeprecationDocs<TDocument extends DeprecationDocumentLike>(
   document: TDocument,
@@ -111,17 +116,92 @@ export function applyDeprecationDocs<TDocument extends DeprecationDocumentLike>(
     );
   }
 
+  const xSunset = options?.xSunset !== false;
+  const routes = collectRoutes(discoveryService.getControllers(), app, options?.filter);
+
+  // Every route claims its operations first, deprecated or not, so that a
+  // deprecation is only ever applied to an operation known to be its own.
+  const claims = new Map<OperationObjectLike, DocumentedRoute[]>();
+  const claim = (route: DocumentedRoute, operations: OperationObjectLike[]): void => {
+    for (const operation of operations) {
+      const claimants = claims.get(operation);
+      if (claimants) claimants.push(route);
+      else claims.set(operation, [route]);
+    }
+  };
+  const unmatched: DocumentedRoute[] = [];
+  for (const route of routes) {
+    const pathItem = findExactPathItem(document, route);
+    if (pathItem) {
+      const operations = operationsOf(pathItem, route.requestMethod);
+      claim(route, operations);
+      if (operations.length === 0 && route.metadata && !route.filteredOut) {
+        logger.warn(
+          `OpenAPI path "${route.openApiPath}" has no operation for ${route.where}'s request method; skipping.`,
+        );
+      }
+    } else if (route.metadata && !route.filteredOut) {
+      unmatched.push(route);
+    }
+  }
+  const owned = new Set(claims.keys());
+  for (const route of unmatched) {
+    const pathItem = findPathItemBySuffix(document, route.openApiPath);
+    const operations = pathItem
+      ? operationsOf(pathItem, route.requestMethod).filter((operation) => !owned.has(operation))
+      : [];
+    claim(route, operations);
+    if (operations.length === 0) {
+      logger.warn(
+        `No OpenAPI path matches "${route.openApiPath}" for ${route.where}; skipping. It may be missing from this document, or sit under a prefix the application does not report.`,
+      );
+    }
+  }
+
+  for (const [operation, claimants] of claims) {
+    const candidates = claimants.filter((route) => !route.filteredOut);
+    const metadata = candidates.find((route) => route.metadata)?.metadata;
+    if (!metadata) continue;
+    if (candidates.some((route) => !isSameDeprecation(route.metadata, metadata))) {
+      const handlers = [...new Set(candidates.map((route) => route.where))].join(', ');
+      logger.warn(
+        `OpenAPI path "${candidates[0].openApiPath}" is shared by ${handlers}, whose deprecations differ; skipping. Use the "filter" option to exclude the controllers this document does not describe.`,
+      );
+      continue;
+    }
+    decorateOperation(operation, metadata, xSunset);
+  }
+  return document;
+}
+
+/** A routed handler on one of its paths. */
+interface DocumentedRoute {
+  /** Path without the global prefix, in OpenAPI syntax. */
+  openApiPath: string;
+  globalPrefix: string;
+  requestMethod: RequestMethod;
+  metadata: DeprecationMetadata | undefined;
+  /** Excluded by the caller's filter: owns its operation, but is never applied. */
+  filteredOut: boolean;
+  /** Names the handler in warnings, e.g. "OrdersController.list". */
+  where: string;
+}
+
+function collectRoutes(
+  controllers: DiscoveredController[],
+  app: INestApplication,
+  filter: ApplyDeprecationDocsOptions['filter'],
+): DocumentedRoute[] {
   const scanner = new MetadataScanner();
   const { globalPrefix, uriVersioning } = resolveRouting(app);
   const applicationId = resolveApplicationId(app);
-  const xSunset = options?.xSunset !== false;
+  const routes: DocumentedRoute[] = [];
 
-  for (const controller of discoveryService.getControllers()) {
+  for (const controller of controllers) {
     const metatype = controller.metatype;
-    if (!metatype) continue;
-    if (options?.filter && !options.filter(controller)) continue;
+    if (!metatype || isExcludedController(metatype)) continue;
+    const filteredOut = filter !== undefined && !filter(controller);
 
-    const classMetadata = ownClassMetadata(metatype);
     const controllerPaths = toPathArray(
       Reflect.getMetadata(PATH_METADATA, metatype) as string | string[] | undefined,
     );
@@ -136,18 +216,12 @@ export function applyDeprecationDocs<TDocument extends DeprecationDocumentLike>(
     // a base controller are documented too.
     for (const methodName of scanner.getAllMethodNames(prototype)) {
       const handler = findHandler(prototype, methodName);
-      if (!handler) continue;
+      if (!handler || isExcludedEndpoint(handler)) continue;
 
       const requestMethod = Reflect.getMetadata(METHOD_METADATA, handler) as
         | RequestMethod
         | undefined;
       if (requestMethod === undefined) continue; // not a routed handler
-
-      const metadata =
-        (Reflect.getMetadata(DEPRECATION_METADATA_KEY, handler) as
-          | DeprecationMetadata
-          | undefined) ?? classMetadata;
-      if (!metadata) continue;
 
       const methodPaths = toPathArray(
         Reflect.getMetadata(PATH_METADATA, handler) as string | string[] | undefined,
@@ -163,21 +237,44 @@ export function applyDeprecationDocs<TDocument extends DeprecationDocumentLike>(
       for (const versionSegment of versionSegments) {
         for (const controllerPath of controllerPaths) {
           for (const methodPath of methodPaths) {
-            decorateDocumentPath(
-              document,
+            routes.push({
+              openApiPath: toOpenApiPath(
+                `${versionSegment}/${modulePath}/${controllerPath}`,
+                methodPath,
+              ),
               globalPrefix,
-              toOpenApiPath(`${versionSegment}/${modulePath}/${controllerPath}`, methodPath),
               requestMethod,
-              metadata,
-              `${controller.name ?? metatype.name}.${methodName}`,
-              xSunset,
-            );
+              metadata: getDeprecationMetadata(handler, metatype),
+              filteredOut,
+              where: `${controller.name ?? metatype.name}.${methodName}`,
+            });
           }
         }
       }
     }
   }
-  return document;
+  return routes;
+}
+
+/** Hidden routes have no operation, so any match would be someone else's. */
+function isExcludedController(metatype: object): boolean {
+  const value = Reflect.getMetadata(API_EXCLUDE_CONTROLLER, metatype) as [boolean] | undefined;
+  return value?.[0] === true;
+}
+
+function isExcludedEndpoint(handler: object): boolean {
+  const value = Reflect.getMetadata(API_EXCLUDE_ENDPOINT, handler) as
+    | { disable?: boolean }
+    | undefined;
+  return value?.disable === true;
+}
+
+/** Metadata objects hold only primitives, built in one fixed key order. */
+function isSameDeprecation(
+  a: DeprecationMetadata | undefined,
+  b: DeprecationMetadata | undefined,
+): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** Resolves an own or inherited method without invoking accessors. */
@@ -216,8 +313,9 @@ function resolveRouting(app: INestApplication): {
     return { globalPrefix: '' }; // older/mocked apps: fall back to suffix matching alone
   }
   const prefix = config.getGlobalPrefix();
-  const normalized = prefix ? prefix.replace(/\/+$/, '') : '';
-  const globalPrefix = !normalized || normalized.startsWith('/') ? normalized : `/${normalized}`;
+  // toOpenApiPath also normalizes the slashes; a prefix may hold parameters.
+  const translated = toOpenApiPath(prefix ?? '', '');
+  const globalPrefix = translated === '/' ? '' : translated;
   // Optional call: test doubles and older configs may not implement it.
   const versioning: VersioningOptions | undefined = config.getVersioning?.();
   if (versioning?.type !== VersioningType.URI) return { globalPrefix };
@@ -275,63 +373,45 @@ function toOpenApiPath(controllerPath: string, methodPath: string): string {
       .replace(/[{}]/g, '')
       // ":id", Express 4's constrained ":id(\\d+)" and its optional/repeating
       // modifiers ":id?", ":id+", ":id*" -> "{id}", as @nestjs/swagger documents them
-      .replace(/:([A-Za-z0-9_]+)(\([^)]*\))?[?+*]?/g, '{$1}')
+      .replace(/:([A-Za-z0-9_]+)(\((?:[^()]|\([^()]*\))*\))?[?+*]?/g, '{$1}')
       // named wildcards: "*splat" -> "{splat}"
       .replace(/\*([A-Za-z0-9_]+)/g, '{$1}')
   );
 }
 
-function decorateDocumentPath(
-  document: DeprecationDocumentLike,
-  globalPrefix: string,
-  openApiPath: string,
+function operationsOf(
+  pathItem: Record<string, unknown>,
   requestMethod: RequestMethod,
-  metadata: DeprecationMetadata,
-  where: string,
-  xSunset: boolean,
-): void {
-  const pathItem = findPathItem(document, globalPrefix, openApiPath);
-  if (!pathItem) {
-    logger.warn(
-      `No OpenAPI path matches "${openApiPath}" for ${where}; skipping. Custom versioning or per-route prefixes may not be resolvable.`,
-    );
-    return;
-  }
-  const methodKeys =
-    requestMethod === RequestMethod.ALL
-      ? ROUTE_METHOD_KEYS.filter((method) => pathItem[method] !== undefined)
-      : ROUTE_METHOD_KEYS.filter(
-          (method) =>
-            method === RequestMethod[requestMethod]?.toLowerCase() &&
-            pathItem[method] !== undefined,
-        );
-  if (methodKeys.length === 0) {
-    logger.warn(
-      `OpenAPI path "${openApiPath}" has no operation for ${where}'s request method; skipping.`,
-    );
-    return;
-  }
-  for (const methodKey of methodKeys) {
-    decorateOperation(pathItem[methodKey] as OperationObjectLike, metadata, xSunset);
-  }
+): OperationObjectLike[] {
+  return ROUTE_METHOD_KEYS.filter(
+    (method) =>
+      pathItem[method] !== undefined &&
+      (requestMethod === RequestMethod.ALL ||
+        method === RequestMethod[requestMethod]?.toLowerCase()),
+  ).map((method) => pathItem[method] as OperationObjectLike);
 }
 
-function findPathItem(
+function findExactPathItem(
   document: DeprecationDocumentLike,
-  globalPrefix: string,
-  openApiPath: string,
+  { globalPrefix, openApiPath }: DocumentedRoute,
 ): Record<string, unknown> | undefined {
   // Nest strips the trailing slash after prefixing, so the root route under
   // "/api" is documented as "/api", not "/api/".
   const prefixed = openApiPath === '/' ? globalPrefix : `${globalPrefix}${openApiPath}`;
   const candidates = (globalPrefix ? [prefixed, openApiPath] : [openApiPath]).flatMap(spellings);
-  for (const candidate of candidates) {
-    const exact = document.paths[candidate];
-    if (exact) return exact as Record<string, unknown>;
-  }
+  const match = candidates.find((candidate) => document.paths[candidate]);
+  return match === undefined ? undefined : (document.paths[match] as Record<string, unknown>);
+}
+
+/**
+ * Last resort for prefixes the app does not report: accept a suffix match only
+ * when it is unambiguous.
+ */
+function findPathItemBySuffix(
+  document: DeprecationDocumentLike,
+  openApiPath: string,
+): Record<string, unknown> | undefined {
   if (openApiPath === '/') return undefined;
-  // Last resort for prefixes the app does not report (custom versioning,
-  // per-route prefixes): accept a suffix match only when it is unambiguous.
   const suffixes = spellings(openApiPath);
   const matches = Object.keys(document.paths).filter((path) =>
     suffixes.some((suffix) => path.endsWith(suffix)),
@@ -370,14 +450,16 @@ function decorateOperation(
     operation.description = `${operation.description}\n\n${block}`;
   }
 
-  const responses = (operation.responses ??= {});
+  // @nestjs/swagger shares response objects between operations (class-level
+  // @ApiResponse(), global responses), so build new ones instead of mutating.
+  const responses = { ...operation.responses };
   if (Object.keys(responses).length === 0) {
     responses.default = { description: 'Deprecation signalling headers (RFC 9745 / RFC 8594)' };
   }
   const headerDocs = buildHeaderDocs(metadata);
-  for (const response of Object.values(responses)) {
+  for (const [status, response] of Object.entries(responses)) {
     if (!response || response.$ref !== undefined) continue; // cannot annotate $ref responses
-    const headers = (response.headers ??= {});
+    const headers = { ...response.headers };
     // HTTP header names are case-insensitive, so a user-authored "link" entry
     // must suppress ours — adding "Link" beside it would leave the document
     // with two definitions of one header.
@@ -386,11 +468,14 @@ function decorateOperation(
       if (documented.has(name.toLowerCase())) continue;
       headers[name] = doc;
     }
+    responses[status] = { ...response, headers };
   }
+  operation.responses = responses;
 }
 
 function buildDeprecationBlock(metadata: DeprecationMetadata): string {
-  const lines = [`**Deprecated** since ${metadata.deprecatedAtIso.slice(0, 10)}.`];
+  const tense = Date.parse(metadata.deprecatedAtIso) > Date.now() ? 'from' : 'since';
+  const lines = [`**Deprecated** ${tense} ${metadata.deprecatedAtIso.slice(0, 10)}.`];
   if (metadata.sunsetAtIso) lines.push(`**Sunset**: ${metadata.sunsetAtIso.slice(0, 10)}.`);
   if (metadata.note) lines.push(metadata.note);
   if (metadata.linkHeader) lines.push(`Links: \`${metadata.linkHeader}\``);
