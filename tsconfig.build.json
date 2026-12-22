@@ -4,6 +4,8 @@
     "rootDir": "./src",
     "outDir": "./dist",
     "stripInternal": true,
+    // Keeps JSDoc in the published .d.ts files, where editors read it on hover.
+    "removeComments": false,
     // Emitted maps reference ../src/*.ts, so src/ is published alongside dist/
     // (see "files" in package.json). Declaration maps make go-to-definition
     // land on the real TypeScript instead of the generated .d.ts.

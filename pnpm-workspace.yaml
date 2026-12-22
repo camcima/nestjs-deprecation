@@ -28,7 +28,7 @@ allowBuilds:
 # Security floors for dev-only transitive dependencies. These are not published,
 # so they only protect this repo's own installs -- and `audit:deps` is --prod, so
 # it will not catch a regression here. Verified against `pnpm audit` on 2026-08-28;
-# the fastify, multer and undici floors were added on 2026-10-25.
+# the fastify, multer and undici floors were added on 2026-10-25, vite and semver on 2026-12-22.
 overrides:
   # @nestjs/platform-fastify pulls 9.6.0, which is vulnerable to an HTTP/2 DoS (high).
   find-my-way: ^9.7.0
@@ -47,3 +47,8 @@ overrides:
   # Redundant today (vite -> postcss already resolves 3.3.18); kept as a floor in
   # case a postcss downgrade drags nanoid back below it.
   postcss>nanoid: ^3.3.18
+  # vitest and unplugin-swc resolve 8.3.5: GHSA-p4f5-76q4-ffq7 (critical), fixed in 8.3.7.
+  vite@8: ^8.3.7
+  # fastify and @release-it/conventional-changelog resolve 7.8.5: GHSA-rfgr-cjwv-66j6,
+  # fixed in 7.8.6.
+  semver@7: ^7.8.6
