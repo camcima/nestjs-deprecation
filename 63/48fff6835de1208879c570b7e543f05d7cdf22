@@ -1,0 +1,41 @@
+test/unit/deprecation.module.spec.ts
+  s_e63fba6b2fb987::t_35a7890bca5053 63-65,67-86
+  s_e63fba6b2fb987::t_3a478cc82b1826 66
+test/unit/deprecation.metadata.spec.ts
+  s_e63fba6b2fb987::t_4fdfdf6c5714e9 442-444
+  s_e63fba6b2fb987::t_a77ccf3ce23b47 430-441,445-446
+  s_e63fba6b2fb987::t_896c8b149ed977 447-468
+src/deprecation.interceptor.ts
+  s_e63fba6b2fb987::t_43658829d4e81c 249
+  s_e63fba6b2fb987::t_a24d1051bdb9c4 230-234,236
+  s_e63fba6b2fb987::t_a254e0b346ca1b 14
+  s_e63fba6b2fb987::t_e1cfe57e4f501a 237-239
+README.md
+  s_e63fba6b2fb987::t_c9d828544058ea 183
+  s_e63fba6b2fb987::t_576cf9f0408f05 221-222
+  s_e63fba6b2fb987::t_e283a78246a049 181
+src/assert-known-options.ts
+  s_e63fba6b2fb987::t_d60c33da875e0b 1-21
+src/deprecation.metadata.ts
+  s_e63fba6b2fb987::t_4fdfdf6c5714e9 69
+  s_e63fba6b2fb987::t_3480aad313de16 318-324
+  s_e63fba6b2fb987::t_bea6ed427e58e8 36
+  s_e63fba6b2fb987::t_5b4eaa2ab5127b 11-21
+  s_e63fba6b2fb987::t_b14879e2b541c2 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6348fff6835de1208879c570b7e543f05d7cdf22",
+  "prompts": {},
+  "sessions": {
+    "s_e63fba6b2fb987": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "68e67e42-4b0c-447b-81ae-785264b5f80d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
