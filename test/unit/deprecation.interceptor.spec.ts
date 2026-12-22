@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import type { MockInstance } from 'vitest';
 import { CallHandler, ExecutionContext, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { firstValueFrom, of, throwError } from 'rxjs';
@@ -394,6 +395,67 @@ describe('DeprecationInterceptor', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  describe('failure log suppression', () => {
+    let warn: MockInstance<Logger['warn']>;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      warn.mockRestore();
+      vi.useRealTimers();
+    });
+
+    function failWith(messages: string[]): () => void {
+      let call = 0;
+      const { interceptor, context } = createHarness(OrdersController.prototype.list, {
+        onDeprecatedCall: () => {
+          throw new Error(messages[call++ % messages.length]);
+        },
+      });
+      const request = context.switchToHttp().getRequest<Record<PropertyKey, unknown>>();
+      return () => {
+        // Every call stands for a new request.
+        for (const key of Object.getOwnPropertySymbols(request)) delete request[key];
+        interceptor.intercept(context, next);
+      };
+    }
+
+    it('logs alternating failures once each', () => {
+      const invoke = failWith(['a', 'b']);
+      for (let i = 0; i < 6; i++) invoke();
+      expect(warn).toHaveBeenCalledTimes(2);
+    });
+
+    it('caps failures whose message is unique to each request', () => {
+      const invoke = failWith(Array.from({ length: 50 }, (_, i) => `request ${i}`));
+      for (let i = 0; i < 50; i++) invoke();
+      expect(warn).toHaveBeenCalledTimes(5);
+    });
+
+    it('logs a persisting failure again after a minute', () => {
+      const invoke = failWith(['a']);
+      invoke();
+      vi.advanceTimersByTime(59_999);
+      invoke();
+      expect(warn).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1);
+      invoke();
+      expect(warn).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('passes the execution context to onDeprecatedCall', async () => {
+    const listener = vi.fn();
+    const { interceptor, context } = createHarness(OrdersController.prototype.list, {
+      onDeprecatedCall: listener,
+    });
+    await firstValueFrom(interceptor.intercept(context, next));
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ route: '/orders' }), context);
   });
 
   it('completes the request even when the execution context itself throws', async () => {

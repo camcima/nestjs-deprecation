@@ -1,5 +1,6 @@
+import type { ExecutionContext } from '@nestjs/common';
 import { metrics, type Attributes, type Counter, type MeterProvider } from '@opentelemetry/api';
-import type { DeprecatedCallEvent, DeprecatedCallListener } from '../deprecation.interfaces';
+import type { DeprecatedCallEvent } from '../deprecation.interfaces';
 
 export const DEPRECATED_REQUESTS_METRIC = 'http.server.deprecated_requests';
 
@@ -26,6 +27,12 @@ const KNOWN_METHODS: ReadonlySet<string> = new Set([
 export interface OtelDeprecationListenerOptions {
   /** Explicit provider; defaults to the process-global meter registry. */
   meterProvider?: MeterProvider;
+  /**
+   * Extra attributes per request, e.g. the calling tenant or client. Every
+   * distinct value adds a metric series, so return only bounded values and no
+   * personal data. The built-in attributes win on a name clash.
+   */
+  attributes?: (event: DeprecatedCallEvent, context?: ExecutionContext) => Attributes;
 }
 
 /**
@@ -41,7 +48,7 @@ export interface OtelDeprecationListenerOptions {
  */
 export function createOtelDeprecationListener(
   options: OtelDeprecationListenerOptions = {},
-): DeprecatedCallListener {
+): (event: DeprecatedCallEvent, context?: ExecutionContext) => void | Promise<void> {
   const explicitProvider = options.meterProvider;
   let boundProvider: MeterProvider | undefined;
   let counter: Counter | undefined;
@@ -65,8 +72,9 @@ export function createOtelDeprecationListener(
     return counter;
   };
 
-  return (event: DeprecatedCallEvent) => {
+  return (event, context) => {
     const attributes: Attributes = {
+      ...options.attributes?.(event, context),
       'http.request.method': KNOWN_METHODS.has(event.method) ? event.method : '_OTHER',
       'http.route': event.route,
       'deprecation.past_sunset': event.isPastSunset,

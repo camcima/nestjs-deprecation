@@ -107,6 +107,21 @@ export function ownClassMetadata(controller: object): DeprecationMetadata | unde
 }
 
 /**
+ * The deprecation in effect for a route: the handler's own @Deprecated(), or
+ * else the one on `controller` itself. For guards and interceptors that act on
+ * deprecations, e.g. to answer 410 Gone past the sunset date.
+ */
+export function getDeprecationMetadata(
+  handler: object,
+  controller: object,
+): DeprecationMetadata | undefined {
+  return (
+    (Reflect.getMetadata(DEPRECATION_METADATA_KEY, handler) as DeprecationMetadata | undefined) ??
+    ownClassMetadata(controller)
+  );
+}
+
+/**
  * RFC 9745 allows at most one "deprecation" relation, and a single successor is
  * the only reading that makes "successor-version" actionable. Both have a
  * dedicated shorthand option, so a duplicate is always a configuration mistake.

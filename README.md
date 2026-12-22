@@ -7,7 +7,6 @@
 <br>
 
 [![CI](https://github.com/camcima/nestjs-deprecation/actions/workflows/ci.yml/badge.svg)](https://github.com/camcima/nestjs-deprecation/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/camcima/nestjs-deprecation/actions/workflows/codeql.yml/badge.svg)](https://github.com/camcima/nestjs-deprecation/actions/workflows/codeql.yml)
 [![codecov](https://codecov.io/gh/camcima/nestjs-deprecation/graph/badge.svg)](https://codecov.io/gh/camcima/nestjs-deprecation)
 [![npm version](https://img.shields.io/npm/v/@camcima/nestjs-deprecation)](https://www.npmjs.com/package/@camcima/nestjs-deprecation)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -20,7 +19,7 @@ NestJS library for RFC 9745 (`Deprecation`) and RFC 8594 (`Sunset`) HTTP respons
 
 ## TL;DR
 
-Announce that an API endpoint is deprecated — and when it will be switched off — in a standard, machine-readable way, with a single decorator. Consumers learn about it from the response itself instead of a changelog or an email. You also get opt-in Swagger docs and an optional OpenTelemetry metric that answers "who is _still_ calling this?" — two extra lines of setup each, see below.
+Announce that an API endpoint is deprecated — and when it will be switched off — in a standard, machine-readable way, with a single decorator. Consumers learn about it from the response itself instead of a changelog or an email. You also get opt-in Swagger docs and an optional OpenTelemetry metric that counts the calls each deprecated endpoint still gets — two extra lines of setup each, see below.
 
 ```bash
 npm install @camcima/nestjs-deprecation
@@ -103,6 +102,7 @@ pnpm add @camcima/nestjs-deprecation
 | `@nestjs/common`     | `^10.0.0 \|\| ^11.0.0 \|\| ^12.0.0`            | Yes                                        |
 | `@nestjs/core`       | `^10.0.0 \|\| ^11.0.0 \|\| ^12.0.0`            | Yes                                        |
 | `reflect-metadata`   | `^0.1.13 \|\| ^0.2.0`                          | Yes                                        |
+| `rxjs`               | `^7.1.0`                                       | Yes                                        |
 | `@nestjs/swagger`    | `^7.0.0 \|\| ^8.0.0 \|\| ^11.0.0 \|\| ^12.0.0` | No (optional, for the `./swagger` subpath) |
 | `@opentelemetry/api` | `>=1.8.0`                                      | No (optional, for the `./otel` subpath)    |
 
@@ -213,10 +213,10 @@ DeprecationModule.forRootAsync({ imports: [ConfigModule], useClass: DeprecationC
 
 `DeprecationModuleOptions` accepts:
 
-| Option             | Type                               | Default | Description                                                                                                                                                                                                                                                            |
-| ------------------ | ---------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`          | `boolean`                          | `true`  | Kill switch. `forRoot({ enabled: false })` does not register the interceptor at all, so it costs nothing per request; `forRootAsync` resolves the flag at runtime and short-circuits instead.                                                                          |
-| `onDeprecatedCall` | `(event) => void \| Promise<void>` | —       | Invoked on every request to a deprecated endpoint, inline before the handler runs. See [Telemetry](#telemetry). Errors — thrown synchronously or via a rejected promise — are caught and logged; they never affect the response. Defer slow work off the request path. |
+| Option             | Type                                        | Default | Description                                                                                                                                                                                                                                                            |
+| ------------------ | ------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`          | `boolean`                                   | `true`  | Kill switch. `forRoot({ enabled: false })` does not register the interceptor at all, so it costs nothing per request; `forRootAsync` resolves the flag at runtime and short-circuits instead.                                                                          |
+| `onDeprecatedCall` | `(event, context) => void \| Promise<void>` | —       | Invoked on every request to a deprecated endpoint, inline before the handler runs. See [Telemetry](#telemetry). Errors — thrown synchronously or via a rejected promise — are caught and logged; they never affect the response. Defer slow work off the request path. |
 
 ## Swagger integration
 
@@ -262,7 +262,9 @@ const publicDocument = applyDeprecationDocs(SwaggerModule.createDocument(app, co
 
 If `DiscoveryModule` is not imported, `applyDeprecationDocs` throws a clear setup error naming the fix, rather than failing silently.
 
-Routes are matched by recomputing each handler's route path the way Nest's router builds it. An application-wide `setGlobalPrefix()`, URI versioning (`enableVersioning({ type: VersioningType.URI })`, including custom prefixes, `defaultVersion`, handler-level `@Version()`, multiple versions and `VERSION_NEUTRAL`) and `RouterModule` paths are all read from the application and applied exactly, so a deprecated `/v1/orders` never marks a version-neutral `/orders` instead. Handlers inherited from a base controller class are documented like any other. Paths using route parameters (including Nest 10's `:id?`, `:id+` and `:id*` modifiers), named wildcards (`*splat`), a trailing unnamed wildcard (`files/*`), or optional-parameter groups (`{/:id}`) are translated to their OpenAPI form, and a root route under a global prefix resolves to the prefix itself, and request methods beyond the OpenAPI eight (such as `SEARCH`) are covered. Handlers whose document path still cannot be resolved (e.g. custom versioning) fall back to an unambiguous suffix match, and are skipped with a logged warning rather than mis-annotated. One caveat: for documents built with the `include` option, a deprecated route excluded from the document can suffix-match a similarly named route from another module — prefer filtering with the `filter` callback (which skips the controller entirely) over relying on `include` alone.
+Routes are matched by recomputing each handler's route path the way Nest's router builds it. An application-wide `setGlobalPrefix()`, URI versioning (`enableVersioning({ type: VersioningType.URI })`, including custom prefixes, `defaultVersion`, handler-level `@Version()`, multiple versions and `VERSION_NEUTRAL`) and `RouterModule` paths are all read from the application and applied exactly, so a deprecated `/v1/orders` never marks a version-neutral `/orders` instead. Handlers inherited from a base controller class are documented like any other. Paths using route parameters (including Nest 10's `:id?`, `:id+` and `:id*` modifiers), named wildcards (`*splat`), a trailing unnamed wildcard (`files/*`), or optional-parameter groups (`{/:id}`) are translated to their OpenAPI form, and a root route under a global prefix resolves to the prefix itself, and request methods beyond the OpenAPI eight (such as `SEARCH`) are covered. Handlers whose document path still cannot be resolved fall back to an unambiguous suffix match, never one that belongs to another handler, and are otherwise skipped with a logged warning rather than mis-annotated. Endpoints hidden with `@ApiExcludeEndpoint()` or `@ApiExcludeController()` are ignored. For documents built with the `include` option, use `filter` to skip the controllers left out and avoid the warning.
+
+With header, media-type or custom versioning, all versions of a route share one OpenAPI operation. If their deprecations differ, the operation is skipped with a warning, because the document cannot say which version it describes. To document them, build one document per version and pass a `filter` that excludes the other versions' controllers.
 
 ### Breaking-change detection (`x-sunset`)
 
@@ -312,6 +314,17 @@ DeprecationModule.forRoot({
 });
 ```
 
+The second argument is Nest's `ExecutionContext`, which gives access to the request. Use it to find out _who_ is still calling:
+
+```typescript
+DeprecationModule.forRoot({
+  onDeprecatedCall: (event, context) => {
+    const request = context.switchToHttp().getRequest();
+    logger.log(`${event.route} called by client ${request.user?.clientId}`);
+  },
+});
+```
+
 ### `./otel` — ready-made OpenTelemetry listener
 
 The `./otel` subpath is optional and requires `@opentelemetry/api`. It calls only the OTel API (never creates or configures a `MeterProvider`) and defaults to the global meter registry:
@@ -331,6 +344,16 @@ Pass an explicit `meterProvider` if you don't want the global one:
 createOtelDeprecationListener({ meterProvider });
 ```
 
+Add your own attributes, such as the calling client, with `attributes`. Every distinct value creates a metric series, so return only bounded values and no personal data. The built-in attributes below win on a name clash:
+
+```typescript
+createOtelDeprecationListener({
+  attributes: (_event, context) => ({
+    'app.client_id': context?.switchToHttp().getRequest().user?.clientId ?? 'anonymous',
+  }),
+});
+```
+
 This registers a counter named `http.server.deprecated_requests` with attributes:
 
 | Attribute                 | Type      | Notes                                                                                                                      |
@@ -344,11 +367,34 @@ This registers a counter named `http.server.deprecated_requests` with attributes
 
 `@camcima/nestjs-deprecation` never changes endpoint behavior — not before the deprecation date, not after the sunset date. This is the purest reading of RFC 9745: "the act of deprecation does not change any behavior of the resource." There is no 410-enforcement mode, no brownout/probabilistic-failure mode, and no request blocking of any kind; the library only ever adds response headers and (optionally) fires a telemetry callback.
 
-Enforcement behaviors like returning `410 Gone` past sunset, or scheduled brownouts, were deliberately considered and left out of scope. If you need enforcement, build it on top of the `onDeprecatedCall`/`isPastSunset` hook rather than expecting this library to do it for you.
+Enforcement behaviors like returning `410 Gone` past sunset, or scheduled brownouts, were deliberately considered and left out of scope. `onDeprecatedCall` cannot enforce anything either: its errors are caught and its result is not awaited. If you need enforcement, write a guard that reads the same metadata:
+
+```typescript
+import { CanActivate, ExecutionContext, GoneException, Injectable } from '@nestjs/common';
+import { getDeprecationMetadata } from '@camcima/nestjs-deprecation';
+
+@Injectable()
+export class SunsetGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const metadata = getDeprecationMetadata(context.getHandler(), context.getClass());
+    if (metadata?.sunsetEpochMs !== undefined && Date.now() > metadata.sunsetEpochMs) {
+      throw new GoneException();
+    }
+    return true;
+  }
+}
+```
+
+Guards run before interceptors, so a request rejected this way carries no deprecation headers.
 
 ## Known limitations
 
 - **Guards run before interceptors.** A request rejected by a guard (401/403 from auth, 429 from throttling) never reaches the interceptor, so it carries no `Deprecation`/`Sunset`/`Link` headers and fires no `onDeprecatedCall` event. Clients whose credentials have expired — often the stalest integrations, and the ones most likely to be on a deprecated endpoint — will not see the signal, and migration dashboards undercount deprecated traffic by the guard-rejected share.
+- **Interceptors that answer early.** An interceptor registered before `DeprecationModule`'s that returns without calling `next.handle()`, such as a response cache on a hit, has the same effect as a rejecting guard. `APP_INTERCEPTOR` providers of the root module run before those of imported modules, which run in import order. So register such interceptors in their own module, imported after `DeprecationModule`, or with `app.useGlobalInterceptors()`.
+- **Browser clients on another origin.** Browsers hide these headers from cross-origin scripts unless the server exposes them: `app.enableCors({ exposedHeaders: ['Deprecation', 'Sunset', 'Link'] })`.
+- **HTTP only.** `@Deprecated()` has no effect on GraphQL resolvers, microservice message handlers or WebSocket gateways.
+- **Server-sent events before NestJS 11.1.20.** Older versions send the headers of `@Sse()` routes before running interceptors, so those routes carry no deprecation headers. `onDeprecatedCall` still fires.
+- **Server-sent events on Fastify.** Nest copies the response headers of `@Sse()` routes before interceptors run. If a `Link` header was already set by then (by middleware or `@Header()`), that value is sent instead of the deprecation `Link`. `Deprecation` and `Sunset` are not affected.
 - **Decorator composition.** The metadata is stored on the handler function itself. A third-party decorator that _replaces_ `descriptor.value` with a wrapper (rather than mutating it in place, as Nest's own decorators do) and is applied after `@Deprecated()` will drop the metadata, silently un-deprecating the endpoint. If you compose with wrapping decorators, keep `@Deprecated()` above them.
 - **Header write ordering.** The interceptor writes the `Deprecation`/`Sunset`/`Link` headers _before_ calling the route handler (`next.handle()`), so that they still land on thrown exceptions and streaming responses. A consequence: anything that sets a `Link` header _after_ that point — e.g. inside the handler body itself, or in an interceptor registered to run closer to the handler — will overwrite rather than merge with the deprecation `Link` value. Middleware or an interceptor registered _before_ `DeprecationModule`'s (so it runs first) is appended to correctly instead of overwritten.
 
@@ -357,12 +403,13 @@ Enforcement behaviors like returning `410 Gone` past sunset, or scheduled browno
 | Export                          | Kind             | Description                                                                                       |
 | ------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
 | `Deprecated`                    | Decorator        | Method or class decorator; emits `DeprecatedOptions` as metadata                                  |
+| `getDeprecationMetadata`        | Function         | `(handler, controller)` → the `DeprecationMetadata` in effect for a route, or `undefined`         |
 | `DeprecationModule`             | Class            | Dynamic module. Use `forRoot(options?)` or `forRootAsync(options)`                                |
 | `DeprecationInterceptor`        | Injectable class | Global interceptor registered by `DeprecationModule`; writes headers and fires `onDeprecatedCall` |
 | `DeprecatedOptions`             | Interface        | Options accepted by `@Deprecated()`                                                               |
 | `DeprecationMetadata`           | Interface        | Precomputed, frozen wire values stored as Reflect metadata                                        |
 | `DeprecatedCallEvent`           | Interface        | Shape of the event passed to `onDeprecatedCall`                                                   |
-| `DeprecatedCallListener`        | Type             | `` `(event: DeprecatedCallEvent) => void \| Promise<void>` ``                                     |
+| `DeprecatedCallListener`        | Type             | `` `(event: DeprecatedCallEvent, context: ExecutionContext) => void \| Promise<void>` ``          |
 | `DeprecationModuleOptions`      | Interface        | Options accepted by `forRoot()`                                                                   |
 | `DeprecationModuleAsyncOptions` | Interface        | Options accepted by `forRootAsync()` (`useFactory`, `useClass`, or `useExisting`)                 |
 | `DeprecationOptionsFactory`     | Interface        | Implemented by the class given to `forRootAsync({ useClass })` / `({ useExisting })`              |
@@ -376,16 +423,16 @@ Enforcement behaviors like returning `410 Gone` past sunset, or scheduled browno
 | ----------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `applyDeprecationDocs`        | Function  | Transforms the given OpenAPI document: marks `@Deprecated()` operations deprecated and documents their response headers. Signature: `applyDeprecationDocs(document, app, options?)` → returns the document. |
 | `DeprecationDocumentLike`     | Interface | Minimal structural view of the OpenAPI document accepted by `applyDeprecationDocs`                                                                                                                          |
-| `ApplyDeprecationDocsOptions` | Interface | Options for `applyDeprecationDocs` (`filter`)                                                                                                                                                               |
+| `ApplyDeprecationDocsOptions` | Interface | Options for `applyDeprecationDocs` (`filter`, `xSunset`)                                                                                                                                                    |
 | `DiscoveredController`        | Interface | Structural controller view passed to the `filter` option                                                                                                                                                    |
 
 **OTel subpath** (`@camcima/nestjs-deprecation/otel`):
 
-| Export                           | Kind      | Description                                                            |
-| -------------------------------- | --------- | ---------------------------------------------------------------------- |
-| `createOtelDeprecationListener`  | Function  | Returns an `onDeprecatedCall` listener that increments an OTel counter |
-| `OtelDeprecationListenerOptions` | Interface | Options for `createOtelDeprecationListener` (`meterProvider`)          |
-| `DEPRECATED_REQUESTS_METRIC`     | Constant  | `'http.server.deprecated_requests'`                                    |
+| Export                           | Kind      | Description                                                                 |
+| -------------------------------- | --------- | --------------------------------------------------------------------------- |
+| `createOtelDeprecationListener`  | Function  | Returns an `onDeprecatedCall` listener that increments an OTel counter      |
+| `OtelDeprecationListenerOptions` | Interface | Options for `createOtelDeprecationListener` (`meterProvider`, `attributes`) |
+| `DEPRECATED_REQUESTS_METRIC`     | Constant  | `'http.server.deprecated_requests'`                                         |
 
 ## License
 
