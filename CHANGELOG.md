@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.1.0](https://github.com/camcima/nestjs-deprecation/compare/v2.0.2...v2.1.0) (2026-12-22)
+
+### Features
+
+* pass the `ExecutionContext` to `onDeprecatedCall`, so a listener can tell who is calling ([#34](https://github.com/camcima/nestjs-deprecation/issues/34)) ([055e157](https://github.com/camcima/nestjs-deprecation/commit/055e1579c5c2210078d5a1f8a9cc62d35e962b8c))
+* **otel:** accept custom `attributes` in `createOtelDeprecationListener` ([#34](https://github.com/camcima/nestjs-deprecation/issues/34)) ([055e157](https://github.com/camcima/nestjs-deprecation/commit/055e1579c5c2210078d5a1f8a9cc62d35e962b8c))
+* export `getDeprecationMetadata()`, for example to enforce a sunset from a guard ([#34](https://github.com/camcima/nestjs-deprecation/issues/34)) ([055e157](https://github.com/camcima/nestjs-deprecation/commit/055e1579c5c2210078d5a1f8a9cc62d35e962b8c))
+
+### Bug Fixes
+
+* **swagger:** only mark operations that belong to the deprecated handler, and keep deprecation headers out of responses shared with live endpoints ([#34](https://github.com/camcima/nestjs-deprecation/issues/34)) ([055e157](https://github.com/camcima/nestjs-deprecation/commit/055e1579c5c2210078d5a1f8a9cc62d35e962b8c))
+* **interceptor:** send the headers on Fastify `@Sse()` routes (needs Nest 11.1.20 or later) ([#34](https://github.com/camcima/nestjs-deprecation/issues/34)) ([055e157](https://github.com/camcima/nestjs-deprecation/commit/055e1579c5c2210078d5a1f8a9cc62d35e962b8c))
+* **interceptor:** rate limit repeated warnings per distinct message ([#34](https://github.com/camcima/nestjs-deprecation/issues/34)) ([055e157](https://github.com/camcima/nestjs-deprecation/commit/055e1579c5c2210078d5a1f8a9cc62d35e962b8c))
+* declare `rxjs` as a peer dependency and keep JSDoc in the published typings ([#34](https://github.com/camcima/nestjs-deprecation/issues/34)) ([055e157](https://github.com/camcima/nestjs-deprecation/commit/055e1579c5c2210078d5a1f8a9cc62d35e962b8c))
+
+### Upgrade note
+
+When handlers with differing deprecations share one OpenAPI operation, as with header versioning, that operation is now skipped with a warning instead of being marked deprecated. Use the `filter` option to choose which version to document.
+
 ## [2.0.2](https://github.com/camcima/nestjs-deprecation/compare/v2.0.1...v2.0.2) (2026-12-04)
 
 ### Bug Fixes
