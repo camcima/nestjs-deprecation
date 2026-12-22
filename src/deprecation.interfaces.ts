@@ -1,3 +1,4 @@
+import type { ExecutionContext } from '@nestjs/common';
 import type { LinkRelation } from './header-values';
 
 export type { LinkRelation };
@@ -42,8 +43,14 @@ export interface DeprecatedCallEvent {
  * May return a promise; a rejection is caught and logged, never propagated.
  * Invoked inline before the route handler — defer slow work to the returned
  * promise (or your own queue) to keep it off the request path.
+ *
+ * `context` gives access to the request, e.g. to identify the caller by API
+ * key or authenticated user.
  */
-export type DeprecatedCallListener = (event: DeprecatedCallEvent) => void | Promise<void>;
+export type DeprecatedCallListener = (
+  event: DeprecatedCallEvent,
+  context: ExecutionContext,
+) => void | Promise<void>;
 
 export interface DeprecationModuleOptions {
   /** Kill switch. Default: true. */

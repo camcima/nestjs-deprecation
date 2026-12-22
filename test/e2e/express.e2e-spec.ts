@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { DeprecatedCallEvent } from '../../src';
-import { createAppModule, linkSettingProvider } from './app.fixture';
+import { createAppModule, linkSettingProvider, SSE_HEADERS_REACHABLE } from './app.fixture';
 
 describe('Express e2e', () => {
   let app: INestApplication;
@@ -80,6 +80,16 @@ describe('Express e2e', () => {
     // superagent buffers the body as binary (res.body: Buffer) rather than
     // parsing it as text (res.text), unlike the Fastify inject() response.
     expect((res.body as Buffer).toString()).toBe('chunk-1chunk-2');
+  });
+
+  it.runIf(SSE_HEADERS_REACHABLE)('emits headers on server-sent event streams', async () => {
+    const res = await request(app.getHttpServer() as App).get('/orders/events');
+    expect(res.headers['deprecation']).toBe('@1782864000');
+    expect(res.headers['sunset']).toBe('Fri, 01 Jan 2027 00:00:00 GMT');
+    expect(String(res.headers['link'])).toBe(
+      '</orders?page=2>; rel="next", </v2/events>; rel="successor-version"',
+    );
+    expect(res.text).toContain('data: tick');
   });
 
   it('applies class-level deprecation to all handlers', async () => {

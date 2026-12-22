@@ -8,6 +8,7 @@ export type {
   DeprecationOptionsFactory,
   LinkRelation,
 } from './deprecation.interfaces';
+export { getDeprecationMetadata } from './deprecation.metadata';
 export { DeprecationInterceptor } from './deprecation.interceptor';
 export { DeprecationModule } from './deprecation.module';
 export type { DeprecationModuleAsyncOptions } from './deprecation.module';

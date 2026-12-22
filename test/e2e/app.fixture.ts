@@ -9,14 +9,27 @@ import {
   NestInterceptor,
   Provider,
   Search,
+  Sse,
   StreamableFile,
   Type,
 } from '@nestjs/common';
 import { APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
 import { ApiOperation } from '@nestjs/swagger';
-import { Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
+import { readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { Deprecated, DeprecationModule, DeprecationModuleOptions } from '../../src';
+
+/**
+ * Before 11.1.20 Nest sent the headers of @Sse() routes before running
+ * interceptors, so there is nothing this library can add to them.
+ */
+const { version: nestVersion } = JSON.parse(
+  readFileSync('node_modules/@nestjs/core/package.json', 'utf8'),
+) as { version: string };
+const [major, minor, patch] = nestVersion.split('.').map(Number);
+export const SSE_HEADERS_REACHABLE =
+  major > 11 || (major === 11 && (minor > 1 || (minor === 1 && patch >= 20)));
 
 @Controller('orders')
 export class OrdersController {
@@ -47,6 +60,16 @@ export class OrdersController {
   @Get('stream')
   stream(): StreamableFile {
     return new StreamableFile(Readable.from(['chunk-1', 'chunk-2']));
+  }
+
+  @Deprecated({
+    deprecatedAt: '2026-07-01T00:00:00Z',
+    sunsetAt: '2027-01-01T00:00:00Z',
+    successor: '/v2/events',
+  })
+  @Sse('events')
+  events(): Observable<{ data: string }> {
+    return of({ data: 'tick' });
   }
 
   @ApiOperation({ summary: 'Documented list', description: 'User-authored description.' })
